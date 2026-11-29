@@ -116,6 +116,14 @@ defmodule PlausibleWeb.Live.Sites do
 
       <PlausibleWeb.Team.Notice.team_invitations team_invitations={@team_invitations} />
 
+      <%!-- Plausible Plus: all sites combined --%>
+      <.live_component
+        :if={ce?() and not @is_empty_state? and not @searching?}
+        module={PlausibleWeb.Plus.Live.AllSites}
+        id="plus-all-sites"
+        current_team={@current_team}
+      />
+
       <div
         :if={not @is_empty_state?}
         class="relative z-10 pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-y-2"
