@@ -28,14 +28,20 @@ defmodule Plausible.Sites do
       end
     end
   else
+    # Plausible Plus: consolidated view support in CE
     @spec regular?(Site.t()) :: boolean()
-    def regular?(%Site{}), do: always(true)
+    def regular?(%Site{} = site), do: not site.consolidated
 
     @spec consolidated?(Site.t()) :: boolean()
-    def consolidated?(%Site{}), do: always(false)
+    def consolidated?(%Site{} = site), do: site.consolidated
 
     def site_id_query_filter(%Site{} = site) do
-      dynamic([x], x.site_id == ^site.id)
+      if consolidated?(site) do
+        site_ids = PlausiblePlus.ConsolidatedView.site_ids(site)
+        dynamic([x], fragment("? in ?", x.site_id, ^site_ids))
+      else
+        dynamic([x], x.site_id == ^site.id)
+      end
     end
   end
 
@@ -376,6 +382,14 @@ defmodule Plausible.Sites do
 
       site
       |> Plausible.ConsolidatedView.change_stats_dates(team)
+      |> Repo.update!()
+      |> Map.fetch!(:stats_start_date)
+    end
+  else
+    # Plausible Plus: consolidated view support in CE
+    def stats_start_date(%Site{consolidated: true} = site) do
+      site
+      |> PlausiblePlus.ConsolidatedView.change_stats_dates()
       |> Repo.update!()
       |> Map.fetch!(:stats_start_date)
     end

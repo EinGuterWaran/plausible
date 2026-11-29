@@ -8,7 +8,8 @@ This is Plausible Community Edition with a few extra features. Branch `plus` = l
 | --- | --- |
 | **Funnels** | Site settings → Funnels, and the "Funnels" tab on the dashboard |
 | **Revenue** | Tracked with the normal `revenue` option, shown in the "Revenue" tab on the dashboard |
-| **All sites** | Summary of all sites of a team at the top of the sites page |
+| **All sites** | Consolidated view: an "All sites" card on the sites page that opens a full dashboard with all sites of the team combined. Uses the consolidated view support that is already in Plausible core |
+| **Sort sites** | Sort dropdown next to the search on the sites page: most/fewest visitors (last 24h), name A-Z/Z-A. Pinned sites stay on top, the choice is remembered per user |
 | **Sites API** | `/api/v1/sites` (same paths as Plausible's Sites API) |
 | **Claude (MCP)** | `/api/plus/mcp` lets Claude read and analyse your stats |
 
@@ -58,8 +59,9 @@ Tools: list_sites, overview_all_sites, query_stats (Stats API v2), current_visit
 
 ## How it stays updatable
 
-- All Plus code lives in its own folders: `lib/plausible_plus/`, `lib/plausible_web/plus/`, `assets/js/dashboard/plus/`, plus one migration (`*_plausible_plus_funnels.exs`, own Postgres schema `plausible_plus`).
+- All Plus code lives in its own folders: `lib/plausible_plus/`, `lib/plausible_web/plus/`, `assets/js/dashboard/plus/`, plus own migrations (`*_plausible_plus_*.exs`, own Postgres schema `plausible_plus`).
 - Hooks into Plausible are small and marked with `Plausible Plus`. Most of them are the CE `else` branch of existing `on_ee` blocks. List: `git diff <base release>..plus -- lib/plausible lib/plausible_web/router.ex lib/plausible_web/views lib/plausible_web/controllers lib/plausible_web/live/sites.ex assets/js/dashboard/stats`.
+- Plausible master already has its own site sorting (not yet in a CE release). When a release ships it, the merge will conflict in `live/sites.ex`: keep upstream's version and drop `PlausiblePlus.SiteSort`.
 - No code from Plausible's Enterprise folders (`extra/`) is used.
 
 ## Automation

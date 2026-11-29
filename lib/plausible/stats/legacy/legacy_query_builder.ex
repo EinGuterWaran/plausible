@@ -52,6 +52,15 @@ defmodule Plausible.Stats.Legacy.QueryBuilder do
       end
     end
   else
+    # Plausible Plus: consolidated view support in CE
+    defp put_consolidated_site_ids(query, %Plausible.Site{} = site) do
+      if Plausible.Sites.consolidated?(site) do
+        struct!(query, consolidated_site_ids: PlausiblePlus.ConsolidatedView.site_ids(site))
+      else
+        query
+      end
+    end
+
     defp put_consolidated_site_ids(query, _site), do: query
   end
 

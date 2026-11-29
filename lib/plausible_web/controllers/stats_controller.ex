@@ -64,7 +64,11 @@ defmodule PlausibleWeb.StatsController do
     consolidated_view? = Plausible.Sites.consolidated?(site)
 
     consolidated_view_available? =
-      on_ee(do: Plausible.ConsolidatedView.ok_to_display?(site.team), else: false)
+      on_ee(
+        do: Plausible.ConsolidatedView.ok_to_display?(site.team),
+        # Plausible Plus: consolidated view support in CE
+        else: PlausiblePlus.ConsolidatedView.ok_to_display?(site.team)
+      )
 
     team_identifier = site.team.identifier
 

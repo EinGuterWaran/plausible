@@ -31,6 +31,8 @@ defmodule PlausibleWeb.Live.Sites do
       |> assign(:hourly_stats, %{})
       |> assign(:filter_text, String.trim(params["filter_text"] || ""))
       |> assign(init_consolidated_view_assigns(user, team))
+      # Plausible Plus: remembered sort order of the sites list
+      |> assign(:plus_sort, PlausiblePlus.SiteSort.get(user))
 
     {:ok, socket}
   end
@@ -116,19 +118,15 @@ defmodule PlausibleWeb.Live.Sites do
 
       <PlausibleWeb.Team.Notice.team_invitations team_invitations={@team_invitations} />
 
-      <%!-- Plausible Plus: all sites combined --%>
-      <.live_component
-        :if={ce?() and not @is_empty_state? and not @searching?}
-        module={PlausibleWeb.Plus.Live.AllSites}
-        id="plus-all-sites"
-        current_team={@current_team}
-      />
-
       <div
         :if={not @is_empty_state?}
         class="relative z-10 pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-y-2"
       >
-        <.search_form filter_text={@filter_text} uri={@uri} />
+        <div class="flex items-center gap-2">
+          <.search_form filter_text={@filter_text} uri={@uri} />
+          <%!-- Plausible Plus: sort the sites list --%>
+          <PlausibleWeb.Plus.Components.SiteSort.dropdown sort={@plus_sort} />
+        </div>
         <PrimaDropdown.dropdown
           :if={@consolidated_view_cta_dismissed?}
           id="add-site-dropdown"
@@ -940,6 +938,23 @@ defmodule PlausibleWeb.Live.Sites do
     {:noreply, socket}
   end
 
+  # Plausible Plus: sort the sites list
+  def handle_event("plus-set-sort", %{"sort" => sort}, socket) do
+    if PlausiblePlus.SiteSort.valid?(sort) do
+      :ok = PlausiblePlus.SiteSort.put(socket.assigns.current_user, sort)
+
+      socket =
+        socket
+        |> assign(:plus_sort, sort)
+        |> reset_pagination()
+        |> load_sites()
+
+      {:noreply, socket}
+    else
+      {:noreply, socket}
+    end
+  end
+
   def handle_event("reset-filter-text", _params, socket) do
     socket =
       socket
@@ -973,7 +988,11 @@ defmodule PlausibleWeb.Live.Sites do
 
   defp load_sites(%{assigns: assigns} = socket) do
     sites =
-      Sites.list_with_invitations(assigns.current_user, assigns.params,
+      # Plausible Plus: sorted sites list
+      PlausiblePlus.SiteSort.list_with_invitations(
+        assigns.plus_sort,
+        assigns.current_user,
+        assigns.params,
         filter_by_domain: assigns.filter_text,
         team: assigns.current_team
       )
@@ -1153,11 +1172,34 @@ defmodule PlausibleWeb.Live.Sites do
       end
     end
   else
-    defp consolidated_view_ok_to_display?(_team), do: false
+    # Plausible Plus: consolidated view support in CE
+    alias PlausiblePlus.ConsolidatedView, as: PlusView
 
-    defp init_consolidated_view_assigns(_user, _team),
-      do: no_consolidated_view(no_consolidated_view_reason: :unavailable)
+    defp consolidated_view_ok_to_display?(team), do: PlusView.ok_to_display?(team)
 
-    defp load_consolidated_stats(_consolidated_view), do: nil
+    defp init_consolidated_view_assigns(user, team) do
+      case PlusView.enable(team) do
+        {:ok, view} ->
+          %{
+            consolidated_view: view,
+            can_manage_consolidated_view?: PlusView.can_manage?(user, team),
+            consolidated_stats: :loading,
+            no_consolidated_view_reason: nil,
+            consolidated_view_cta_dismissed?: false
+          }
+
+        {:error, _} ->
+          no_consolidated_view(no_consolidated_view_reason: :unavailable)
+      end
+    end
+
+    defp load_consolidated_stats(nil), do: nil
+
+    defp load_consolidated_stats(consolidated_view) do
+      case PlusView.overview_24h(consolidated_view) do
+        {:ok, stats} -> stats
+        {:error, _} -> nil
+      end
+    end
   end
 end

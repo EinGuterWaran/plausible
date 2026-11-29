@@ -188,6 +188,13 @@ defmodule Plausible.Stats.QueryBuilder do
       end
     end
   else
+    # Plausible Plus: consolidated view support in CE
+    def get_consolidated_site_ids(%Plausible.Site{} = site) do
+      if Plausible.Sites.consolidated?(site) do
+        PlausiblePlus.ConsolidatedView.site_ids(site)
+      end
+    end
+
     def get_consolidated_site_ids(_site), do: nil
   end
 
