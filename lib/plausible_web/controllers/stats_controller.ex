@@ -123,7 +123,8 @@ defmodule PlausibleWeb.StatsController do
       Plausible.Goals.list_revenue_goals(site)
     end
   else
-    defp list_funnels(_site), do: []
+    # Plausible Plus: funnels in the Community Edition
+    defp list_funnels(site), do: PlausiblePlus.Funnels.list_for_dashboard(site)
     defp list_revenue_goals(_site), do: []
   end
 

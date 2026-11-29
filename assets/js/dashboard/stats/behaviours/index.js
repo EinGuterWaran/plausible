@@ -20,7 +20,9 @@ function maybeRequire() {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     return require('../../extra/funnel')
   } else {
-    return { default: null }
+    // Plausible Plus: funnels in the Community Edition
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('../../plus/funnel')
   }
 }
 

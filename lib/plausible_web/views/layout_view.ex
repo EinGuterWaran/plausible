@@ -67,6 +67,11 @@ defmodule PlausibleWeb.LayoutView do
         if regular_site? do
           %{key: "Funnels", value: "funnels", icon: :funnel}
         end
+      else
+        # Plausible Plus: funnels in the Community Edition
+        if regular_site? do
+          %{key: "Funnels", value: "funnels", icon: :funnel}
+        end
       end,
       %{key: "Custom properties", value: "properties", icon: :document_text},
       if regular_site? do

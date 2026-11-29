@@ -256,6 +256,11 @@ defmodule PlausibleWeb.Router do
     scope "/stats", PlausibleWeb.Api do
       on_ee do
         get "/:domain/funnels/:id", StatsController, :funnel
+      else
+        # Plausible Plus: funnels in the Community Edition
+        scope "/", alias: false do
+          get "/:domain/funnels/:id", PlausibleWeb.Plus.FunnelController, :stats
+        end
       end
 
       scope private: %{allow_consolidated_views: true} do
@@ -606,6 +611,9 @@ defmodule PlausibleWeb.Router do
 
     on_ee do
       get "/:domain/settings/funnels", SiteController, :settings_funnels
+    else
+      # Plausible Plus: funnels in the Community Edition
+      get "/:domain/settings/funnels", Plus.FunnelController, :settings
     end
 
     get "/:domain/settings/danger-zone", SiteController, :settings_danger_zone
