@@ -406,6 +406,16 @@ defmodule PlausibleWeb.Router do
         end
       end
     end
+
+    # Plausible Plus: MCP server for Claude
+    scope "/api/plus", PlausibleWeb.Plus do
+      pipe_through :public_api
+
+      post "/mcp", McpController, :handle
+      post "/mcp/:token", McpController, :handle
+      get "/mcp", McpController, :stream
+      get "/mcp/:token", McpController, :stream
+    end
   end
 
   scope "/api", PlausibleWeb do

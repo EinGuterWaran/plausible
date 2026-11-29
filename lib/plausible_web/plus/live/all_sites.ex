@@ -131,7 +131,7 @@ defmodule PlausibleWeb.Plus.Live.AllSites do
       assign(socket, stats: nil, site_count: 0)
   end
 
-  defp compute([site | _] = sites, period) do
+  def compute([site | _] = sites, period) do
     ids = Enum.map(sites, & &1.id)
     today = DateTime.now!(site.timezone) |> DateTime.to_date()
     {from, to} = range(period, today)

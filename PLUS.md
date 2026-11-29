@@ -10,6 +10,7 @@ This is Plausible Community Edition with a few extra features. Branch `plus` = l
 | **Revenue** | Tracked with the normal `revenue` option, shown in the "Revenue" tab on the dashboard |
 | **All sites** | Summary of all sites of a team at the top of the sites page |
 | **Sites API** | `/api/v1/sites` (same paths as Plausible's Sites API) |
+| **Claude (MCP)** | `/api/plus/mcp` lets Claude read and analyse your stats |
 
 ### Funnels
 
@@ -45,6 +46,15 @@ Authenticate with any Plausible API key (`Authorization: Bearer <key>`). Reads n
 | PUT | `/api/v1/sites/shared-links` `{"site_id", "name"}` |
 | GET / PUT | `/api/v1/sites/custom-props` `{"site_id", "property"}` |
 | DELETE | `/api/v1/sites/custom-props/:property?site_id=` |
+
+### Claude (MCP)
+
+Create an API key in Plausible (Account settings → API keys). Then:
+
+- **Claude (web, desktop, app):** Settings → Connectors → Add custom connector, URL `https://<your plausible>/api/plus/mcp/<api key>`. The URL contains the key, treat it like a password.
+- **Claude Code:** `claude mcp add --transport http plausible https://<your plausible>/api/plus/mcp --header "Authorization: Bearer <api key>"`
+
+Tools: list_sites, overview_all_sites, query_stats (Stats API v2), current_visitors, list_goals, list_funnels, run_funnel, save_funnel, revenue. Claude only sees the sites of the user who owns the key. Everything is read-only except save_funnel.
 
 ## How it stays updatable
 
