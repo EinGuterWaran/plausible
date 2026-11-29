@@ -487,7 +487,7 @@ defmodule PlausibleWeb.Live.Sites do
           {@value}
         </p>
 
-        <.percentage_change change={@change} />
+        <.percentage_change :if={not is_nil(@change)} change={@change} />
       </div>
     </div>
     """
@@ -687,7 +687,8 @@ defmodule PlausibleWeb.Live.Sites do
             </p>
           </div>
 
-          <.percentage_change change={@hourly_stats.change} />
+          <%!-- Plausible Plus: no comparison for "all time" --%>
+          <.percentage_change :if={not is_nil(@hourly_stats.change)} change={@hourly_stats.change} />
         </div>
       </span>
     </div>

@@ -103,16 +103,17 @@ defmodule PlausiblePlus.ConsolidatedView do
   end
 
   @doc """
-  Numbers for the card on the sites page: the selected range (see
-  `PlausiblePlus.SitePeriod`) vs the range of the same length before.
+  Numbers for the card on the sites page for the selected range (see
+  `PlausiblePlus.SitePeriod`). The longer ranges include imported data.
   """
-  def overview(%Site{} = view, period \\ "24h", now \\ DateTime.utc_now()) do
-    {from, now, prev_from} = PlausiblePlus.SitePeriod.window(period, now)
+  def overview(view, period \\ "24h", now \\ DateTime.utc_now())
+
+  def overview(%Site{} = view, "24h", now) do
+    {from, now, prev_from} = PlausiblePlus.SitePeriod.window("24h", now)
 
     current = aggregate(view, from, now)
     previous = aggregate(view, prev_from, from)
-    sites = Repo.all(from(s in Site.regular(), where: s.team_id == ^view.team_id))
-    intervals = PlausiblePlus.SitePeriod.combined_intervals(sites, period, now)
+    intervals = view |> team_sites() |> hourly_24h()
 
     {:ok,
      %{
@@ -132,6 +133,34 @@ defmodule PlausiblePlus.ConsolidatedView do
       require Logger
       Logger.error("[Plausible Plus] consolidated overview failed: #{inspect(error)}")
       {:error, :inaccessible}
+  end
+
+  def overview(%Site{} = view, period, _now) do
+    {:ok, view |> team_sites() |> PlausiblePlus.SitePeriod.combined_overview(period)}
+  rescue
+    error ->
+      require Logger
+      Logger.error("[Plausible Plus] consolidated overview failed: #{inspect(error)}")
+      {:error, :inaccessible}
+  end
+
+  defp team_sites(view) do
+    Repo.all(from(s in Site.regular(), where: s.team_id == ^view.team_id))
+  end
+
+  # the per-site 24h charts of Plausible, added up hour by hour
+  defp hourly_24h(sites) do
+    sites
+    |> Plausible.Stats.Clickhouse.last_24h_visitors_hourly_intervals()
+    |> Map.values()
+    |> Enum.map(& &1.intervals)
+    |> Enum.zip_with(fn points ->
+      %{interval: hd(points).interval, visitors: points |> Enum.map(& &1.visitors) |> Enum.sum()}
+    end)
+    |> case do
+      [] -> Plausible.Stats.Clickhouse.empty_24h_intervals()
+      list -> list
+    end
   end
 
   @metrics [:visitors, :visits, :pageviews, :views_per_visit]
