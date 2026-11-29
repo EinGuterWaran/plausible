@@ -32,11 +32,21 @@ defmodule PlausiblePlus.Mcp do
 
   def tools do
     [
-      tool("list_sites", "All websites you can access in Plausible, with domain and timezone.", %{}),
+      tool(
+        "list_sites",
+        "All websites you can access in Plausible, with domain and timezone.",
+        %{}
+      ),
       tool(
         "overview_all_sites",
         "Visitors, visits, pageviews, bounce rate and visit duration for every site and in total, with the change against the previous period of the same length.",
-        %{"date_range" => %{"type" => "string", "enum" => ["day", "7d", "30d", "month"], "default" => "30d"}}
+        %{
+          "date_range" => %{
+            "type" => "string",
+            "enum" => ["day", "7d", "30d", "month"],
+            "default" => "30d"
+          }
+        }
       ),
       tool(
         "query_stats",
@@ -56,11 +66,22 @@ defmodule PlausiblePlus.Mcp do
         },
         ["site", "metrics"]
       ),
-      tool("current_visitors", "People on the site right now (last 5 minutes). Without site: all sites.", %{
-        "site" => %{"type" => "string"}
-      }),
-      tool("list_goals", "Goals of a site (page goals and custom event goals).", %{"site" => %{"type" => "string"}}, ["site"]),
-      tool("list_funnels", "Saved funnels of a site.", %{"site" => %{"type" => "string"}}, ["site"]),
+      tool(
+        "current_visitors",
+        "People on the site right now (last 5 minutes). Without site: all sites.",
+        %{
+          "site" => %{"type" => "string"}
+        }
+      ),
+      tool(
+        "list_goals",
+        "Goals of a site (page goals and custom event goals).",
+        %{"site" => %{"type" => "string"}},
+        ["site"]
+      ),
+      tool("list_funnels", "Saved funnels of a site.", %{"site" => %{"type" => "string"}}, [
+        "site"
+      ]),
       tool(
         "run_funnel",
         "Computes a conversion funnel. Pass funnel_id of a saved funnel, or steps for an ad-hoc funnel. " <>
@@ -69,7 +90,12 @@ defmodule PlausiblePlus.Mcp do
         %{
           "site" => %{"type" => "string"},
           "funnel_id" => %{"type" => "integer"},
-          "steps" => %{"type" => "array", "items" => @step_schema, "minItems" => 2, "maxItems" => 8},
+          "steps" => %{
+            "type" => "array",
+            "items" => @step_schema,
+            "minItems" => 2,
+            "maxItems" => 8
+          },
           "scope" => %{"type" => "string", "enum" => ["session", "visitor"]},
           "mode" => %{"type" => "string", "enum" => ["sequential", "strict"]},
           "date_range" => %{"description" => @date_range_doc, "default" => "30d"}
@@ -82,9 +108,22 @@ defmodule PlausiblePlus.Mcp do
         %{
           "site" => %{"type" => "string"},
           "name" => %{"type" => "string"},
-          "steps" => %{"type" => "array", "items" => @step_schema, "minItems" => 2, "maxItems" => 8},
-          "scope" => %{"type" => "string", "enum" => ["session", "visitor"], "default" => "session"},
-          "mode" => %{"type" => "string", "enum" => ["sequential", "strict"], "default" => "sequential"}
+          "steps" => %{
+            "type" => "array",
+            "items" => @step_schema,
+            "minItems" => 2,
+            "maxItems" => 8
+          },
+          "scope" => %{
+            "type" => "string",
+            "enum" => ["session", "visitor"],
+            "default" => "session"
+          },
+          "mode" => %{
+            "type" => "string",
+            "enum" => ["sequential", "strict"],
+            "default" => "sequential"
+          }
         },
         ["site", "name", "steps"]
       ),
@@ -94,7 +133,11 @@ defmodule PlausiblePlus.Mcp do
         %{
           "site" => %{"type" => "string"},
           "date_range" => %{"description" => @date_range_doc, "default" => "30d"},
-          "breakdown" => %{"type" => "string", "enum" => Revenue.breakdowns(), "default" => "goal"}
+          "breakdown" => %{
+            "type" => "string",
+            "enum" => Revenue.breakdowns(),
+            "default" => "goal"
+          }
         },
         ["site"]
       )
@@ -127,7 +170,11 @@ defmodule PlausiblePlus.Mcp do
       end)
       |> Enum.sort_by(& &1.current.visitors, :desc)
 
-    totals = if sites == [], do: nil, else: Map.delete(PlausibleWeb.Plus.Live.AllSites.compute(sites, period), :series)
+    totals =
+      if sites == [],
+        do: nil,
+        else: Map.delete(PlausibleWeb.Plus.Live.AllSites.compute(sites, period), :series)
+
     {:ok, %{date_range: period, totals: totals, sites: per_site}}
   end
 
@@ -143,7 +190,9 @@ defmodule PlausiblePlus.Mcp do
           "include" => %{"imports" => Map.get(args, "include_imports", true)},
           "pagination" => %{"limit" => args["limit"] || 100}
         }
-        |> then(fn p -> if args["order_by"], do: Map.put(p, "order_by", args["order_by"]), else: p end)
+        |> then(fn p ->
+          if args["order_by"], do: Map.put(p, "order_by", args["order_by"]), else: p
+        end)
 
       case Query.parse_and_build(site, params) do
         {:ok, query} -> {:ok, Plausible.Stats.query(site, query)}
@@ -201,8 +250,11 @@ defmodule PlausiblePlus.Mcp do
       attrs = Map.take(args, ["name", "steps", "scope", "mode"])
 
       case Funnels.create(site, attrs) do
-        {:ok, funnel} -> {:ok, funnel_json(funnel)}
-        {:error, changeset} -> {:error, inspect(Ecto.Changeset.traverse_errors(changeset, fn {m, _} -> m end))}
+        {:ok, funnel} ->
+          {:ok, funnel_json(funnel)}
+
+        {:error, changeset} ->
+          {:error, inspect(Ecto.Changeset.traverse_errors(changeset, fn {m, _} -> m end))}
       end
     end
   end
@@ -210,7 +262,9 @@ defmodule PlausiblePlus.Mcp do
   def call(user, "revenue", args) do
     with {:ok, site} <- site(user, args["site"]),
          {:ok, {from, to}} <- utc_range(site, args["date_range"] || "30d") do
-      breakdown = if args["breakdown"] in Revenue.breakdowns(), do: args["breakdown"], else: "goal"
+      breakdown =
+        if args["breakdown"] in Revenue.breakdowns(), do: args["breakdown"], else: "goal"
+
       {:ok, Revenue.report(site, from, to, breakdown)}
     end
   end
@@ -237,8 +291,11 @@ defmodule PlausiblePlus.Mcp do
 
   defp funnel_for_run(site, %{"funnel_id" => id} = args) when is_integer(id) do
     case Funnels.get(site, id) do
-      nil -> {:error, "Funnel #{id} not found"}
-      funnel -> {:ok, %{funnel | scope: args["scope"] || funnel.scope, mode: args["mode"] || funnel.mode}}
+      nil ->
+        {:error, "Funnel #{id} not found"}
+
+      funnel ->
+        {:ok, %{funnel | scope: args["scope"] || funnel.scope, mode: args["mode"] || funnel.mode}}
     end
   end
 
@@ -269,6 +326,12 @@ defmodule PlausiblePlus.Mcp do
   end
 
   defp funnel_json(funnel) do
-    %{id: funnel.id, name: funnel.name, scope: funnel.scope, mode: funnel.mode, steps: funnel.steps}
+    %{
+      id: funnel.id,
+      name: funnel.name,
+      scope: funnel.scope,
+      mode: funnel.mode,
+      steps: funnel.steps
+    }
   end
 end

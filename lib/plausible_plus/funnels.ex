@@ -27,11 +27,17 @@ defmodule PlausiblePlus.Funnels do
   end
 
   def create(site, attrs) do
-    %Funnel{} |> Funnel.changeset(Map.put(attrs, "site_id", site.id)) |> validate_goals(site) |> Repo.insert()
+    %Funnel{}
+    |> Funnel.changeset(Map.put(attrs, "site_id", site.id))
+    |> validate_goals(site)
+    |> Repo.insert()
   end
 
   def update(site, %Funnel{} = funnel, attrs) do
-    funnel |> Funnel.changeset(Map.put(attrs, "site_id", site.id)) |> validate_goals(site) |> Repo.update()
+    funnel
+    |> Funnel.changeset(Map.put(attrs, "site_id", site.id))
+    |> validate_goals(site)
+    |> Repo.update()
   end
 
   def delete(site, id) do
@@ -42,9 +48,17 @@ defmodule PlausiblePlus.Funnels do
   defp validate_goals(changeset, site) do
     Ecto.Changeset.validate_change(changeset, :steps, fn :steps, steps ->
       goal_ids = for %{"goal_id" => id} <- steps, do: id
-      existing = from(g in Plausible.Goal, where: g.site_id == ^site.id and g.id in ^goal_ids, select: g.id) |> Repo.all()
 
-      if Enum.all?(goal_ids, &(&1 in existing)), do: [], else: [steps: "a step refers to a goal that does not exist"]
+      existing =
+        from(g in Plausible.Goal,
+          where: g.site_id == ^site.id and g.id in ^goal_ids,
+          select: g.id
+        )
+        |> Repo.all()
+
+      if Enum.all?(goal_ids, &(&1 in existing)),
+        do: [],
+        else: [steps: "a step refers to a goal that does not exist"]
     end)
   end
 
@@ -95,7 +109,10 @@ defmodule PlausiblePlus.Funnels do
 
     reached =
       for i <- 1..length(steps) do
-        counts |> Enum.filter(fn {level, _} -> level >= i end) |> Enum.map(&elem(&1, 1)) |> Enum.sum()
+        counts
+        |> Enum.filter(fn {level, _} -> level >= i end)
+        |> Enum.map(&elem(&1, 1))
+        |> Enum.sum()
       end
 
     entered = List.first(reached) || 0
@@ -132,7 +149,8 @@ defmodule PlausiblePlus.Funnels do
   defp pct(_a, 0), do: 0.0
   defp pct(a, b), do: Float.round(a / b * 100, 2)
 
-  defp format_dt(dt), do: dt |> DateTime.shift_zone!("Etc/UTC") |> Calendar.strftime("%Y-%m-%d %H:%M:%S")
+  defp format_dt(dt),
+    do: dt |> DateTime.shift_zone!("Etc/UTC") |> Calendar.strftime("%Y-%m-%d %H:%M:%S")
 
   # nested(k): length of the consecutive match starting at event i with step k
   defp strict_nested(k, n) when k > n, do: "0"
@@ -151,9 +169,15 @@ defmodule PlausiblePlus.Funnels do
   defp resolve_step(%{"goal_id" => id}, goals, params) do
     case Map.get(goals, id) do
       nil ->
-        {%{label: "Deleted goal ##{id}", condition: "0", scroll: false, warning: "This goal no longer exists"}, params}
+        {%{
+           label: "Deleted goal ##{id}",
+           condition: "0",
+           scroll: false,
+           warning: "This goal no longer exists"
+         }, params}
 
-      %{page_path: path, scroll_threshold: threshold} = goal when is_binary(path) and threshold > -1 ->
+      %{page_path: path, scroll_threshold: threshold} = goal
+      when is_binary(path) and threshold > -1 ->
         {%{
            label: Plausible.Goal.display_name(goal),
            condition:
@@ -174,7 +198,9 @@ defmodule PlausiblePlus.Funnels do
         props = goal.custom_props || %{}
 
         prop_sql =
-          Enum.map_join(props, "", fn _ -> " AND `meta.value`[indexOf(`meta.key`, ?String?)] = ?String?" end)
+          Enum.map_join(props, "", fn _ ->
+            " AND `meta.value`[indexOf(`meta.key`, ?String?)] = ?String?"
+          end)
 
         prop_params = Enum.flat_map(props, fn {k, v} -> [k, to_string(v)] end)
 

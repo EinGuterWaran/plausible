@@ -1,7 +1,7 @@
 defmodule PlausiblePlus.SiteSort do
   @moduledoc """
   Plausible Plus: sorting for the sites list (most/fewest visitors in the
-  last 24 hours, name A-Z / Z-A). Pending invitations stay first and pinned
+  selected time range, name A-Z / Z-A). Pending invitations stay first and pinned
   sites stay on top, like in Plausible Cloud. The choice is remembered per
   user in `plausible_plus.user_settings`.
   """
@@ -20,7 +20,9 @@ defmodule PlausiblePlus.SiteSort do
   def options, do: @options
   def default, do: @default
   def valid?(sort), do: Enum.any?(@options, fn {key, _} -> key == sort end)
-  def label(sort), do: Enum.find_value(@options, "Most visitors", fn {k, l} -> if k == sort, do: l end)
+
+  def label(sort),
+    do: Enum.find_value(@options, "Most visitors", fn {k, l} -> if k == sort, do: l end)
 
   def get(%{id: user_id}) do
     case Repo.query("SELECT sites_sort FROM plausible_plus.user_settings WHERE user_id = $1", [
@@ -68,7 +70,12 @@ defmodule PlausiblePlus.SiteSort do
           opts
         )
 
-      visitors = if String.starts_with?(sort, "visitors"), do: visitors_24h(all.entries), else: %{}
+      period = Keyword.get(opts, :period, PlausiblePlus.SitePeriod.default())
+
+      visitors =
+        if String.starts_with?(sort, "visitors"),
+          do: visitors(all.entries, period),
+          else: %{}
 
       entries = sort_entries(all.entries, sort, visitors)
       paginate(entries, params)
@@ -93,12 +100,8 @@ defmodule PlausiblePlus.SiteSort do
   defp visitors_desc({v1, d1}, {v2, d2}), do: v1 > v2 or (v1 == v2 and d1 <= d2)
   defp visitors_asc({v1, d1}, {v2, d2}), do: v1 < v2 or (v1 == v2 and d1 <= d2)
 
-  defp visitors_24h([]), do: %{}
-
-  defp visitors_24h(sites) do
-    sites
-    |> Plausible.Stats.Clickhouse.last_24h_visitors_hourly_intervals()
-    |> Map.new(fn {domain, %{visitors: v}} -> {domain, v || 0} end)
+  defp visitors(sites, period) do
+    PlausiblePlus.SitePeriod.visitors(sites, period)
   rescue
     _ -> %{}
   end

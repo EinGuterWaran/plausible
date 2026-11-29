@@ -125,7 +125,12 @@ defmodule PlausiblePlus.Revenue do
       breakdown: breakdown,
       totals:
         Enum.map(totals, fn [currency, conversions, revenue] ->
-          %{currency: currency, conversions: conversions, revenue: round2(revenue), average: round2(revenue / conversions)}
+          %{
+            currency: currency,
+            conversions: conversions,
+            revenue: round2(revenue),
+            average: round2(revenue / conversions)
+          }
         end),
       rows:
         Enum.map(rows, fn [key, currency, conversions, revenue] ->
@@ -142,5 +147,6 @@ defmodule PlausiblePlus.Revenue do
 
   defp round2(n), do: Float.round(n * 1.0, 2)
 
-  defp format_dt(dt), do: dt |> DateTime.shift_zone!("Etc/UTC") |> Calendar.strftime("%Y-%m-%d %H:%M:%S")
+  defp format_dt(dt),
+    do: dt |> DateTime.shift_zone!("Etc/UTC") |> Calendar.strftime("%Y-%m-%d %H:%M:%S")
 end

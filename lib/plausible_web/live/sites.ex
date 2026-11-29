@@ -33,6 +33,7 @@ defmodule PlausibleWeb.Live.Sites do
       |> assign(init_consolidated_view_assigns(user, team))
       # Plausible Plus: remembered sort order of the sites list
       |> assign(:plus_sort, PlausiblePlus.SiteSort.get(user))
+      |> assign(:plus_period, PlausiblePlus.SitePeriod.get(user))
 
     {:ok, socket}
   end
@@ -125,6 +126,7 @@ defmodule PlausibleWeb.Live.Sites do
         <div class="flex items-center gap-2">
           <.search_form filter_text={@filter_text} uri={@uri} />
           <%!-- Plausible Plus: sort the sites list --%>
+          <PlausibleWeb.Plus.Components.SiteSort.period_dropdown period={@plus_period} />
           <PlausibleWeb.Plus.Components.SiteSort.dropdown sort={@plus_sort} />
         </div>
         <PrimaDropdown.dropdown
@@ -417,6 +419,7 @@ defmodule PlausibleWeb.Live.Sites do
             <PlausibleWeb.Live.Components.Visitors.chart
               intervals={@consolidated_stats.intervals}
               height={80}
+              tick={Map.get(@consolidated_stats, :tick, 20)}
             />
           </span>
         </div>
@@ -667,6 +670,7 @@ defmodule PlausibleWeb.Live.Sites do
           <PlausibleWeb.Live.Components.Visitors.chart
             intervals={@hourly_stats.intervals}
             height={80}
+            tick={Map.get(@hourly_stats, :tick, 20)}
           />
         </span>
         <div class="flex justify-between items-end">
@@ -675,7 +679,11 @@ defmodule PlausibleWeb.Live.Sites do
               {large_number_format(@hourly_stats.visitors)}
             </p>
             <p class="text-gray-600 dark:text-gray-400">
-              visitor<span :if={@hourly_stats.visitors != 1}>s</span> in last 24h
+              visitor<span :if={@hourly_stats.visitors != 1}>s</span> in {Map.get(
+                @hourly_stats,
+                :period_label,
+                "last 24h"
+              )}
             </p>
           </div>
 
@@ -938,6 +946,23 @@ defmodule PlausibleWeb.Live.Sites do
     {:noreply, socket}
   end
 
+  # Plausible Plus: time range of the sites list
+  def handle_event("plus-set-period", %{"period" => period}, socket) do
+    if PlausiblePlus.SitePeriod.valid?(period) do
+      :ok = PlausiblePlus.SitePeriod.put(socket.assigns.current_user, period)
+
+      socket =
+        socket
+        |> assign(:plus_period, period)
+        |> assign(:consolidated_stats, :loading)
+        |> load_sites()
+
+      {:noreply, socket}
+    else
+      {:noreply, socket}
+    end
+  end
+
   # Plausible Plus: sort the sites list
   def handle_event("plus-set-sort", %{"sort" => sort}, socket) do
     if PlausiblePlus.SiteSort.valid?(sort) do
@@ -987,20 +1012,22 @@ defmodule PlausibleWeb.Live.Sites do
   end
 
   defp load_sites(%{assigns: assigns} = socket) do
+    # Plausible Plus: sorted sites list
     sites =
-      # Plausible Plus: sorted sites list
       PlausiblePlus.SiteSort.list_with_invitations(
         assigns.plus_sort,
         assigns.current_user,
         assigns.params,
         filter_by_domain: assigns.filter_text,
-        team: assigns.current_team
+        team: assigns.current_team,
+        period: assigns.plus_period
       )
 
     hourly_stats =
       if connected?(socket) do
         try do
-          Plausible.Stats.Clickhouse.last_24h_visitors_hourly_intervals(sites.entries)
+          # Plausible Plus: selected time range instead of always 24h
+          PlausiblePlus.SitePeriod.site_stats(sites.entries, assigns.plus_period)
         catch
           kind, value ->
             Logger.error(
@@ -1015,7 +1042,7 @@ defmodule PlausibleWeb.Live.Sites do
 
     consolidated_stats =
       if connected?(socket),
-        do: load_consolidated_stats(assigns.consolidated_view),
+        do: load_consolidated_stats(assigns.consolidated_view, assigns.plus_period),
         else: :loading
 
     invitations = extract_invitations(sites.entries, assigns.current_team)
@@ -1164,6 +1191,10 @@ defmodule PlausibleWeb.Live.Sites do
       end
     end
 
+    # Plausible Plus: the time range only applies to the CE implementation
+    defp load_consolidated_stats(consolidated_view, _period),
+      do: load_consolidated_stats(consolidated_view)
+
     defp load_consolidated_stats(consolidated_view) do
       case Plausible.Stats.ConsolidatedView.safe_overview_24h(consolidated_view) do
         {:ok, stats} -> stats
@@ -1193,10 +1224,10 @@ defmodule PlausibleWeb.Live.Sites do
       end
     end
 
-    defp load_consolidated_stats(nil), do: nil
+    defp load_consolidated_stats(nil, _period), do: nil
 
-    defp load_consolidated_stats(consolidated_view) do
-      case PlusView.overview_24h(consolidated_view) do
+    defp load_consolidated_stats(consolidated_view, period) do
+      case PlusView.overview(consolidated_view, period) do
         {:ok, stats} -> stats
         {:error, _} -> nil
       end

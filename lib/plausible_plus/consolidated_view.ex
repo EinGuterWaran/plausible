@@ -13,13 +13,15 @@ defmodule PlausiblePlus.ConsolidatedView do
   import Ecto.Query
 
   alias Plausible.{Repo, Site, Teams}
-  alias Plausible.Stats.{Query, QueryBuilder}
+  alias Plausible.Stats.QueryBuilder
 
   @min_sites 2
 
   @doc "Regular sites of the team the view (or site) belongs to."
   def site_ids(%Site{team_id: team_id}) do
-    Repo.all(from(s in Site.regular(), where: s.team_id == ^team_id, select: s.id, order_by: s.id))
+    Repo.all(
+      from(s in Site.regular(), where: s.team_id == ^team_id, select: s.id, order_by: s.id)
+    )
   end
 
   def get(nil), do: nil
@@ -71,7 +73,8 @@ defmodule PlausiblePlus.ConsolidatedView do
   def ok_to_display?(nil), do: false
 
   def ok_to_display?(%Teams.Team{} = team) do
-    Repo.exists?(from(s in Site.regular(), where: s.team_id == ^team.id)) and not is_nil(get(team))
+    Repo.exists?(from(s in Site.regular(), where: s.team_id == ^team.id)) and
+      not is_nil(get(team))
   end
 
   def can_manage?(user, team) do
@@ -99,18 +102,22 @@ defmodule PlausiblePlus.ConsolidatedView do
     )
   end
 
-  @doc "Numbers for the card on the sites page: last 24 hours vs the 24 hours before."
-  def overview_24h(%Site{} = view, now \\ DateTime.utc_now()) do
-    now = DateTime.truncate(now, :second)
-    from = DateTime.add(now, -24, :hour)
-    prev_from = DateTime.add(now, -48, :hour)
+  @doc """
+  Numbers for the card on the sites page: the selected range (see
+  `PlausiblePlus.SitePeriod`) vs the range of the same length before.
+  """
+  def overview(%Site{} = view, period \\ "24h", now \\ DateTime.utc_now()) do
+    {from, now, prev_from} = PlausiblePlus.SitePeriod.window(period, now)
 
     current = aggregate(view, from, now)
     previous = aggregate(view, prev_from, from)
+    sites = Repo.all(from(s in Site.regular(), where: s.team_id == ^view.team_id))
+    intervals = PlausiblePlus.SitePeriod.combined_intervals(sites, period, now)
 
     {:ok,
      %{
-       intervals: hourly(view, from, now),
+       intervals: intervals,
+       tick: PlausiblePlus.SitePeriod.tick(intervals),
        visitors: current.visitors,
        visits: current.visits,
        pageviews: current.pageviews,
@@ -130,7 +137,9 @@ defmodule PlausiblePlus.ConsolidatedView do
   @metrics [:visitors, :visits, :pageviews, :views_per_visit]
 
   defp aggregate(view, from, to) do
-    query = QueryBuilder.build!(view, input_date_range: {:datetime_range, from, to}, metrics: @metrics)
+    query =
+      QueryBuilder.build!(view, input_date_range: {:datetime_range, from, to}, metrics: @metrics)
+
     %{results: results} = Plausible.Stats.query(view, query)
 
     values =
@@ -144,34 +153,7 @@ defmodule PlausiblePlus.ConsolidatedView do
     |> Map.new(fn {metric, i} -> {metric, Enum.at(values, i) || 0} end)
   end
 
-  defp hourly(view, from, to) do
-    query =
-      QueryBuilder.build!(view,
-        input_date_range: {:datetime_range, from, to},
-        metrics: [:visitors],
-        dimensions: ["time:hour"]
-      )
-      |> Query.set(timezone: "Etc/UTC")
-
-    %{results: results} = Plausible.Stats.query(view, query)
-
-    by_hour =
-      Map.new(results, fn %{dimensions: [hour], metrics: [visitors]} ->
-        {hour_key(to_string(hour)), visitors || 0}
-      end)
-
-    start = %{from | minute: 0, second: 0}
-
-    for offset <- 0..24 do
-      hour = DateTime.add(start, offset, :hour)
-      key = hour |> DateTime.to_naive() |> NaiveDateTime.to_iso8601() |> hour_key()
-      %{interval: DateTime.to_naive(hour), visitors: Map.get(by_hour, key, 0)}
-    end
-  end
-
-  defp hour_key(value), do: value |> String.replace("T", " ") |> String.slice(0, 13)
-
-  defp change(_current, previous) when previous in [0, nil], do: 0
+  defp change(_current, previous) when is_nil(previous) or previous == 0, do: 0
 
   defp change(current, previous) do
     round((current - previous) / previous * 100)

@@ -186,6 +186,6 @@ defmodule PlausibleWeb.Plus.Live.AllSites do
     Enum.map(results, fn %{metrics: [visitors]} -> %{visitors: visitors || 0} end)
   end
 
-  defp change(_current, previous) when previous in [0, nil], do: nil
+  defp change(_current, previous) when is_nil(previous) or previous == 0, do: nil
   defp change(current, previous), do: round((current - previous) / previous * 100)
 end
