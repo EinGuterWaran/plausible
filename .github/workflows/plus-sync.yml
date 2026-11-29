@@ -1,0 +1,55 @@
+# Plausible Plus: checks weekly for a new Plausible Community Edition release
+# and merges it into the `plus` branch. If the merge is clean, the image is rebuilt.
+# If there are conflicts, the run fails (GitHub notifies the owner) and nothing is pushed.
+name: Plus sync with Plausible releases
+
+on:
+  schedule:
+    - cron: "17 4 * * 1" # Mondays 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: plus
+          fetch-depth: 0
+
+      - name: Find latest stable Plausible release
+        id: release
+        run: |
+          git remote add upstream https://github.com/plausible/analytics.git
+          git fetch --no-tags upstream '+refs/tags/v*:refs/tags/upstream/v*'
+          latest="$(git tag -l 'upstream/v*' | sed 's#upstream/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+          echo "latest=${latest}" >> "$GITHUB_OUTPUT"
+          if git merge-base --is-ancestor "upstream/${latest}" HEAD; then
+            echo "up_to_date=true" >> "$GITHUB_OUTPUT"
+            echo "Already on ${latest}"
+          else
+            echo "up_to_date=false" >> "$GITHUB_OUTPUT"
+            echo "New release ${latest}"
+          fi
+
+      - name: Merge release into plus
+        if: steps.release.outputs.up_to_date == 'false'
+        run: |
+          git config user.name "plausible-plus-bot"
+          git config user.email "plausible-plus-bot@users.noreply.github.com"
+          if ! git merge --no-edit -m "Merge Plausible ${{ steps.release.outputs.latest }} into plus" "upstream/${{ steps.release.outputs.latest }}"; then
+            echo "::error::Merge conflicts with Plausible ${{ steps.release.outputs.latest }}:"
+            git diff --name-only --diff-filter=U
+            exit 1
+          fi
+          git push origin plus
+
+      - name: Rebuild image
+        if: steps.release.outputs.up_to_date == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run plus-image.yml --ref plus

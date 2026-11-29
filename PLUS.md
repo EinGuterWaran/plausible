@@ -1,0 +1,66 @@
+# Plausible Plus
+
+This is Plausible Community Edition with a few extra features. Branch `plus` = latest Plausible CE release + the Plus features. Everything else is unchanged Plausible.
+
+## Features
+
+| Feature | Where |
+| --- | --- |
+| **Funnels** | Site settings → Funnels, and the "Funnels" tab on the dashboard |
+| **Revenue** | Tracked with the normal `revenue` option, shown in the "Revenue" tab on the dashboard |
+| **All sites** | Summary of all sites of a team at the top of the sites page |
+| **Sites API** | `/api/v1/sites` (same paths as Plausible's Sites API) |
+
+### Funnels
+
+2 to 8 steps. A step is a goal, a page path (wildcards `*` and `**` like goals) or a custom event name.
+
+- **Per visit** (default): all steps within one visit. **Per visitor**: steps may span several visits in the selected period.
+- **Other activity allowed** (default): other pages between the steps are fine. **Steps directly in a row**: the next step must be the very next event.
+
+Funnels use all traffic of the selected period. Dashboard filters are not applied to funnels.
+
+### Revenue
+
+Send revenue with a custom event, exactly as in the Plausible docs:
+
+```js
+plausible("Purchase", { revenue: { amount: 99.5, currency: "EUR" } })
+```
+
+The Community Edition normally drops this. Plus stores it in the event. There is no currency conversion: totals are shown per currency. Revenue sent as custom properties `revenue` and `currency` is counted too.
+
+### Sites API
+
+Authenticate with any Plausible API key (`Authorization: Bearer <key>`). Reads need access to the site. Creating, renaming and deleting sites needs the role owner or admin. Goals, shared links and custom properties need at least editor.
+
+| Method | Path |
+| --- | --- |
+| GET | `/api/v1/sites` |
+| GET | `/api/v1/sites/teams` |
+| POST | `/api/v1/sites` `{"domain", "timezone", "team_id"?}` |
+| GET / PUT / DELETE | `/api/v1/sites/:site_id` (PUT `{"domain"}` renames) |
+| GET / PUT | `/api/v1/sites/goals` `{"site_id", "goal_type": "event" \| "page", "event_name" \| "page_path"}` |
+| DELETE | `/api/v1/sites/goals/:goal_id?site_id=` |
+| PUT | `/api/v1/sites/shared-links` `{"site_id", "name"}` |
+| GET / PUT | `/api/v1/sites/custom-props` `{"site_id", "property"}` |
+| DELETE | `/api/v1/sites/custom-props/:property?site_id=` |
+
+## How it stays updatable
+
+- All Plus code lives in its own folders: `lib/plausible_plus/`, `lib/plausible_web/plus/`, `assets/js/dashboard/plus/`, plus one migration (`*_plausible_plus_funnels.exs`, own Postgres schema `plausible_plus`).
+- Hooks into Plausible are small and marked with `Plausible Plus`. Most of them are the CE `else` branch of existing `on_ee` blocks. List: `git diff <base release>..plus -- lib/plausible lib/plausible_web/router.ex lib/plausible_web/views lib/plausible_web/controllers lib/plausible_web/live/sites.ex assets/js/dashboard/stats`.
+- No code from Plausible's Enterprise folders (`extra/`) is used.
+
+## Automation
+
+- **`plus-image.yml`**: every push to `plus` builds `ghcr.io/<owner>/plausible:plus` (also `:latest` and `:plus-<sha>`).
+- **`plus-sync.yml`**: every Monday it checks for a new stable Plausible release, merges it into `plus` and rebuilds the image. On merge conflicts the run fails and nothing changes; resolve the conflict locally and push.
+
+## Running it
+
+Use the official Community Edition setup and replace the image with `ghcr.io/<owner>/plausible:plus`. Migrations run on start as usual. To go back, switch to the official image again (the extra table in schema `plausible_plus` does not bother Plausible).
+
+## License
+
+Plausible Community Edition is licensed under AGPLv3, and so are these changes.

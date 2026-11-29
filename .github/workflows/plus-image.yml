@@ -1,0 +1,61 @@
+# Plausible Plus: builds the Community Edition image with the Plus features
+# and pushes it to ghcr.io/<owner>/plausible.
+name: Plus image
+
+on:
+  push:
+    branches: [plus]
+  workflow_dispatch:
+
+concurrency:
+  group: plus-image
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Image name
+        id: meta
+        run: |
+          owner="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          base="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo unknown)"
+          echo "image=ghcr.io/${owner}/plausible" >> "$GITHUB_OUTPUT"
+          echo "base=${base}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            MIX_ENV=ce
+            BUILD_METADATA={"version":"${{ steps.meta.outputs.base }}-plus","commit":"${{ github.sha }}"}
+          tags: |
+            ${{ steps.meta.outputs.image }}:plus
+            ${{ steps.meta.outputs.image }}:latest
+            ${{ steps.meta.outputs.image }}:plus-${{ steps.meta.outputs.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=Plausible Community Edition with Plausible Plus features
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
