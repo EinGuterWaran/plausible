@@ -260,6 +260,7 @@ defmodule PlausibleWeb.Router do
         # Plausible Plus: funnels in the Community Edition
         scope "/", alias: false do
           get "/:domain/funnels/:id", PlausibleWeb.Plus.FunnelController, :stats
+          get "/:domain/plus-revenue", PlausibleWeb.Plus.FunnelController, :revenue
         end
       end
 

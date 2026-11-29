@@ -363,7 +363,8 @@ defmodule Plausible.Ingestion.Event do
       attrs = Plausible.Ingestion.Event.Revenue.get_revenue_attrs(event)
       update_event_attrs(event, attrs)
     else
-      event
+      # Plausible Plus: revenue in the Community Edition
+      update_event_attrs(event, PlausiblePlus.Revenue.event_attrs(event))
     end
   end
 

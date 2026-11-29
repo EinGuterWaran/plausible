@@ -40,6 +40,15 @@ defmodule PlausibleWeb.Plus.FunnelController do
     """
   end
 
+  # GET /api/stats/:domain/plus-revenue (used by the dashboard's Revenue tab)
+  def revenue(conn, params) do
+    site = conn.assigns.site
+    query = Query.from(site, params)
+    %{first: first, last: last} = query.utc_time_range
+    breakdown = if params["breakdown"] in PlausiblePlus.Revenue.breakdowns(), do: params["breakdown"], else: "goal"
+    json(conn, PlausiblePlus.Revenue.report(site, first, last, breakdown))
+  end
+
   # GET /api/stats/:domain/funnels/:id (used by the dashboard's Funnels tab)
   def stats(conn, %{"id" => id} = params) do
     site = conn.assigns.site

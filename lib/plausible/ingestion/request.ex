@@ -59,6 +59,9 @@ defmodule Plausible.Ingestion.Request do
 
     on_ee do
       field :revenue_source, :map
+    else
+      # Plausible Plus: revenue in the Community Edition
+      field :revenue_source, :map
     end
 
     field :query_params, :map
@@ -128,7 +131,9 @@ defmodule Plausible.Ingestion.Request do
       Plausible.Ingestion.Request.Revenue.put_revenue_source(changeset, request_body)
     end
   else
-    defp put_revenue_source(changeset, _request_body), do: changeset
+    # Plausible Plus: revenue in the Community Edition
+    defp put_revenue_source(changeset, request_body),
+      do: PlausiblePlus.Revenue.put_revenue_source(changeset, request_body)
   end
 
   defp put_remote_ip(changeset, conn) do

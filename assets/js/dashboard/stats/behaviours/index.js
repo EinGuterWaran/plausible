@@ -12,6 +12,8 @@ import { useSiteContext } from '../../site-context'
 import { useQueryContext } from '../../query-context'
 import { useUserContext } from '../../user-context'
 import { DropdownTabButton, TabButton, TabWrapper } from '../../components/tabs'
+// Plausible Plus: revenue tab in the Community Edition
+import Revenue from '../../plus/revenue'
 
 /*global BUILD_EXTRA*/
 /*global require*/
@@ -31,11 +33,13 @@ const Funnel = maybeRequire().default
 export const CONVERSIONS = 'conversions'
 export const PROPS = 'props'
 export const FUNNELS = 'funnels'
+export const REVENUE = 'revenue' // Plausible Plus
 
 export const sectionTitles = {
   [CONVERSIONS]: 'Goal conversions',
   [PROPS]: 'Custom properties',
-  [FUNNELS]: 'Funnels'
+  [FUNNELS]: 'Funnels',
+  [REVENUE]: 'Revenue' // Plausible Plus
 }
 
 export default function Behaviours({ importedDataInView }) {
@@ -259,6 +263,8 @@ export default function Behaviours({ importedDataInView }) {
         return renderProps()
       case FUNNELS:
         return renderFunnels()
+      case REVENUE: // Plausible Plus
+        return <Revenue />
     }
   }
 
@@ -396,6 +402,15 @@ export default function Behaviours({ importedDataInView }) {
                   Funnels
                 </TabButton>
               ))}
+            {/* Plausible Plus */}
+            {isEnabled(REVENUE) && (
+              <TabButton
+                active={mode === REVENUE}
+                onClick={setTabFactory(REVENUE)}
+              >
+                Revenue
+              </TabButton>
+            )}
           </TabWrapper>
         </div>
         {renderContent()}
