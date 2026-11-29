@@ -505,6 +505,11 @@ defmodule PlausibleWeb.StatsController do
     "Plausible Analytics: Live Demo"
   end
 
+  # Plausible Plus: readable tab title for the consolidated view
+  defp title(_conn, %{consolidated: true}) do
+    "Plausible · All sites"
+  end
+
   defp title(_conn, site) do
     "Plausible · " <> site.domain
   end
