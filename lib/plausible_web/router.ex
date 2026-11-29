@@ -380,6 +380,32 @@ defmodule PlausibleWeb.Router do
         end
       end
     end
+  else
+    # Plausible Plus: Sites API for the Community Edition
+    scope "/api/v1/sites", PlausibleWeb.Plus do
+      pipe_through :public_api
+
+      scope assigns: %{api_scope: "sites:read:*"} do
+        pipe_through PlausibleWeb.Plugs.AuthorizePublicAPI
+
+        get "/", SitesApiController, :index
+        get "/teams", SitesApiController, :teams_index
+        post "/", SitesApiController, :create_site
+
+        scope assigns: %{api_context: :site} do
+          get "/goals", SitesApiController, :goals_index
+          put "/goals", SitesApiController, :find_or_create_goal
+          delete "/goals/:goal_id", SitesApiController, :delete_goal
+          put "/shared-links", SitesApiController, :find_or_create_shared_link
+          get "/custom-props", SitesApiController, :custom_props_index
+          put "/custom-props", SitesApiController, :add_custom_prop
+          delete "/custom-props/*property", SitesApiController, :delete_custom_prop
+          get "/:site_id", SitesApiController, :get_site
+          put "/:site_id", SitesApiController, :update_site
+          delete "/:site_id", SitesApiController, :delete_site
+        end
+      end
+    end
   end
 
   scope "/api", PlausibleWeb do
