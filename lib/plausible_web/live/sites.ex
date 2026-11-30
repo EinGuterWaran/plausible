@@ -416,10 +416,13 @@ defmodule PlausibleWeb.Live.Sites do
             class="max-w-sm sm:max-w-none text-indigo-500 my-auto"
             data-test-id="consolidated-view-chart-loaded"
           >
-            <PlausibleWeb.Live.Components.Visitors.chart
+            <%!-- Plausible Plus: values on hover --%>
+            <PlausibleWeb.Plus.Components.HoverChart.chart
               intervals={@consolidated_stats.intervals}
               height={80}
               tick={Map.get(@consolidated_stats, :tick, 20)}
+              unit={Map.get(@consolidated_stats, :unit)}
+              timezone={Map.get(@consolidated_stats, :timezone)}
             />
           </span>
         </div>
@@ -667,10 +670,13 @@ defmodule PlausibleWeb.Live.Sites do
     <div :if={is_map(@hourly_stats)}>
       <span class="flex flex-col gap-y-5 text-gray-600 dark:text-gray-400 text-sm truncate">
         <span class="max-w-sm sm:max-w-none text-indigo-500">
-          <PlausibleWeb.Live.Components.Visitors.chart
+          <%!-- Plausible Plus: values on hover --%>
+          <PlausibleWeb.Plus.Components.HoverChart.chart
             intervals={@hourly_stats.intervals}
             height={80}
             tick={Map.get(@hourly_stats, :tick, 20)}
+            unit={Map.get(@hourly_stats, :unit)}
+            timezone={Map.get(@hourly_stats, :timezone)}
           />
         </span>
         <div class="flex justify-between items-end">

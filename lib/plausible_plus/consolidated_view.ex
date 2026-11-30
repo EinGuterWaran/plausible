@@ -119,6 +119,8 @@ defmodule PlausiblePlus.ConsolidatedView do
      %{
        intervals: intervals,
        tick: PlausiblePlus.SitePeriod.tick(intervals),
+       unit: :hour,
+       timezone: view.timezone,
        visitors: current.visitors,
        visits: current.visits,
        pageviews: current.pageviews,

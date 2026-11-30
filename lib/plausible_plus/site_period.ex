@@ -82,9 +82,14 @@ defmodule PlausiblePlus.SitePeriod do
   def site_stats([], _period), do: %{}
 
   def site_stats(sites, "24h") do
+    timezones = Map.new(sites, &{&1.domain, &1.timezone})
+
     sites
     |> Plausible.Stats.Clickhouse.last_24h_visitors_hourly_intervals()
-    |> Map.new(fn {domain, stats} -> {domain, Map.merge(stats, decoration("24h", stats))} end)
+    |> Map.new(fn {domain, stats} ->
+      extra = decoration("24h", stats) |> Map.put(:timezone, timezones[domain])
+      {domain, Map.merge(stats, extra)}
+    end)
   end
 
   def site_stats(sites, period) do
@@ -140,6 +145,7 @@ defmodule PlausiblePlus.SitePeriod do
     %{
       intervals: intervals,
       tick: tick(intervals),
+      unit: unit(period),
       visitors: current.visitors,
       visits: current.visits,
       pageviews: current.pageviews,
@@ -175,8 +181,12 @@ defmodule PlausiblePlus.SitePeriod do
   end
 
   defp decoration(period, stats) do
-    %{period_label: short_label(period), tick: tick(stats.intervals)}
+    %{period_label: short_label(period), tick: tick(stats.intervals), unit: unit(period)}
   end
+
+  def unit("24h"), do: :hour
+  def unit(period) when period in ["12mo", "all"], do: :month
+  def unit(_), do: :day
 
   # ---------- per-site numbers through Plausible's stats engine ----------
 
@@ -342,7 +352,10 @@ defmodule PlausiblePlus.SitePeriod do
     lists
     |> Enum.map(fn list -> List.duplicate(%{visitors: 0}, len - length(list)) ++ list end)
     |> Enum.zip_with(fn points ->
-      %{visitors: points |> Enum.map(& &1.visitors) |> Enum.sum()}
+      %{
+        interval: points |> Enum.map(&Map.get(&1, :interval)) |> Enum.find(&match?(%Date{}, &1)),
+        visitors: points |> Enum.map(& &1.visitors) |> Enum.sum()
+      }
     end)
     |> case do
       [] -> [%{visitors: 0}, %{visitors: 0}]
