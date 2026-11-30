@@ -160,6 +160,19 @@ defmodule PlausiblePlus.Mcp do
           "text" => %{"type" => "string", "maxLength" => 280}
         },
         ["site", "date", "text"]
+      ),
+      tool(
+        "post_to_slack",
+        "Posts a message as the Plausible bot into the Slack channel connected in Team settings → Alerts (e.g. a weekly digest). Slack mrkdwn is supported. Needs owner or admin access to the team. Only post when the user's instructions say so.",
+        %{
+          "text" => %{"type" => "string", "maxLength" => 3500},
+          "team" => %{
+            "type" => "string",
+            "description" =>
+              "Team name, only needed if more than one of your teams has Slack connected"
+          }
+        },
+        ["text"]
       )
     ]
   end
@@ -315,6 +328,48 @@ defmodule PlausiblePlus.Mcp do
     with {:ok, site} <- site(user, args["site"], [:owner, :admin, :editor, :super_admin]),
          {:ok, id} <- PlausiblePlus.Annotations.create(site, user, args["date"], args["text"]) do
       {:ok, %{id: id, site: site.domain, date: args["date"], text: args["text"]}}
+    end
+  end
+
+  def call(user, "post_to_slack", args) do
+    text = String.trim(args["text"] || "")
+
+    teams =
+      user
+      |> Plausible.Teams.Users.teams(roles: [:owner, :admin])
+      |> Enum.filter(&PlausiblePlus.Alerts.get(&1).webhook_url)
+
+    teams =
+      case args["team"] do
+        name when is_binary(name) and name != "" ->
+          Enum.filter(teams, &(String.downcase(&1.name || "") == String.downcase(name)))
+
+        _ ->
+          teams
+      end
+
+    cond do
+      text == "" ->
+        {:error, "Parameter `text` is required"}
+
+      String.length(text) > 3500 ->
+        {:error, "The message is too long (max 3500 characters)"}
+
+      teams == [] ->
+        {:error,
+         "No team with Slack connected (Team settings → Alerts) where you are owner or admin"}
+
+      length(teams) > 1 ->
+        {:error,
+         "Several teams have Slack connected, pass `team`: #{Enum.map_join(teams, ", ", & &1.name)}"}
+
+      true ->
+        [team] = teams
+
+        case PlausiblePlus.Alerts.post(PlausiblePlus.Alerts.get(team).webhook_url, text) do
+          :ok -> {:ok, %{posted: true, team: team.name}}
+          {:error, reason} -> {:error, "Slack did not accept the message: #{reason}"}
+        end
     end
   end
 
