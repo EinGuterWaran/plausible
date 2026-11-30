@@ -396,9 +396,15 @@ defmodule PlausiblePlus.Mcp do
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
   end
 
+  # every site the user can see, in all teams (Plausible.Sites.list only
+  # covers one team), without the consolidated "All sites" views
   defp sites(user) do
-    Plausible.Sites.list(user, %{"page_size" => 1000}).entries
+    user
+    |> Plausible.Sites.for_user_query()
+    |> Plausible.Repo.all()
+    |> Enum.uniq_by(& &1.id)
     |> Enum.reject(& &1.consolidated)
+    |> Enum.sort_by(& &1.domain)
   end
 
   defp site(user, domain, roles \\ [:owner, :admin, :editor, :viewer, :super_admin])
