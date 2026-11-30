@@ -26,6 +26,9 @@
     </.form>
   </.tile>
 
+  <%!-- Plausible Plus: own profile picture --%>
+  <PlausibleWeb.Plus.Components.AvatarSettings.avatar_tile conn={@conn} user={@current_user} />
+
   <.tile docs="dashboard-appearance">
     <:title>
       <a id="update-theme">Appearance</a>

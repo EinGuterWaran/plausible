@@ -11,6 +11,9 @@ This is Plausible Community Edition with a few extra features. Branch `plus` = l
 | **All sites** | Consolidated view: an "All sites" card on the sites page that opens a full dashboard with all sites of the team combined. Uses the consolidated view support that is already in Plausible core |
 | **Time range on the sites page** | Dropdown next to the search: last 24 hours, 7 days, 30 days, 12 months or all time for the cards (longer ranges include imported data), the "All sites" card and sorting. Remembered per user |
 | **Sort sites** | Sort dropdown next to the search on the sites page: most/fewest visitors (in the selected time range), name A-Z/Z-A. Pinned sites stay on top, the choice is remembered per user |
+| **Create a team** | "Create a team" in the account menu from anywhere, creates a new empty team (like newer Plausible versions) |
+| **Site access** | Team settings → Site access: one matrix of sites and people. Give guests Viewer/Editor per site, limit team members to specific sites, invite people for selected sites |
+| **Profile picture** | Account settings → Preferences: upload your own picture instead of Gravatar |
 | **Sites API** | `/api/v1/sites` (same paths as Plausible's Sites API) |
 | **Claude (MCP)** | `/api/plus/mcp` lets Claude read and analyse your stats |
 

@@ -46,14 +46,27 @@ defmodule PlausibleWeb.Plus.SitesApiController do
 
     with {:ok, team} <- resolve_team(conn, params["team_id"]),
          {:ok, %{site: site}} <-
-           Sites.create(user, %{"domain" => params["domain"], "timezone" => params["timezone"] || "Etc/UTC"}, team) do
+           Sites.create(
+             user,
+             %{"domain" => params["domain"], "timezone" => params["timezone"] || "Etc/UTC"},
+             team
+           ) do
       json(conn, site_json(site))
     else
-      {:error, :site, %Ecto.Changeset{} = changeset, _} -> error(conn, 400, changeset_error(changeset))
-      {:error, _, :permission_denied, _} -> error(conn, 403, "You can't add sites to the selected team.")
-      {:error, _, {:over_limit, limit}, _} -> error(conn, 403, "Your account has reached the limit of #{limit} sites.")
-      {:error, message} when is_binary(message) -> error(conn, 400, message)
-      _ -> error(conn, 400, "Could not create the site.")
+      {:error, :site, %Ecto.Changeset{} = changeset, _} ->
+        error(conn, 400, changeset_error(changeset))
+
+      {:error, _, :permission_denied, _} ->
+        error(conn, 403, "You can't add sites to the selected team.")
+
+      {:error, _, {:over_limit, limit}, _} ->
+        error(conn, 403, "Your account has reached the limit of #{limit} sites.")
+
+      {:error, message} when is_binary(message) ->
+        error(conn, 400, message)
+
+      _ ->
+        error(conn, 400, "Could not create the site.")
     end
   end
 
@@ -162,7 +175,9 @@ defmodule PlausibleWeb.Plus.SitesApiController do
   # ---------- Helpers ----------
 
   defp get_site(conn, site_id, roles) do
-    case Sites.get_for_user(conn.assigns.current_user, site_id || "", roles: roles ++ [:super_admin]) do
+    case Sites.get_for_user(conn.assigns.current_user, site_id || "",
+           roles: roles ++ [:super_admin]
+         ) do
       %Plausible.Site{} = site -> {:ok, Repo.preload(site, :team)}
       nil -> error(conn, 404, "Site could not be found")
     end
@@ -206,7 +221,9 @@ defmodule PlausibleWeb.Plus.SitesApiController do
     |> Ecto.Changeset.traverse_errors(fn {msg, opts} ->
       Enum.reduce(opts, msg, fn {k, v}, acc -> String.replace(acc, "%{#{k}}", to_string(v)) end)
     end)
-    |> Enum.map_join(", ", fn {field, msgs} -> "#{field}: #{msgs |> Enum.join(", ") |> String.trim()}" end)
+    |> Enum.map_join(", ", fn {field, msgs} ->
+      "#{field}: #{msgs |> Enum.join(", ") |> String.trim()}"
+    end)
   end
 
   defp to_int(nil, default), do: default

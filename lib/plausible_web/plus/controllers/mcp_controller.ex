@@ -72,19 +72,30 @@ defmodule PlausibleWeb.Plus.McpController do
   defp respond(_user, %{"id" => id, "method" => "tools/list"}),
     do: result(id, %{tools: PlausiblePlus.Mcp.tools()})
 
-  defp respond(user, %{"id" => id, "method" => "tools/call", "params" => %{"name" => name} = params}) do
+  defp respond(user, %{
+         "id" => id,
+         "method" => "tools/call",
+         "params" => %{"name" => name} = params
+       }) do
     args = params["arguments"] || %{}
 
     content =
       try do
         case PlausiblePlus.Mcp.call(user, name, args) do
-          {:ok, data} -> %{content: [%{type: "text", text: Jason.encode!(data, pretty: true)}], isError: false}
-          {:error, message} -> %{content: [%{type: "text", text: to_string(message)}], isError: true}
+          {:ok, data} ->
+            %{content: [%{type: "text", text: Jason.encode!(data, pretty: true)}], isError: false}
+
+          {:error, message} ->
+            %{content: [%{type: "text", text: to_string(message)}], isError: true}
         end
       rescue
         e ->
           Logger.error("[Plausible Plus MCP] #{name} failed: #{Exception.message(e)}")
-          %{content: [%{type: "text", text: "Tool failed: #{Exception.message(e)}"}], isError: true}
+
+          %{
+            content: [%{type: "text", text: "Tool failed: #{Exception.message(e)}"}],
+            isError: true
+          }
       end
 
     result(id, content)

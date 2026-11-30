@@ -17,12 +17,28 @@ defmodule PlausibleWeb.AvatarController do
 
   @gravatar_base_url "https://www.gravatar.com"
   def avatar(conn, params) do
+    # Plausible Plus: an uploaded profile picture wins over Gravatar
+    case PlausiblePlus.Avatars.get_by_hash(params["hash"]) do
+      {type, data} ->
+        conn
+        |> put_resp_content_type(type, nil)
+        |> put_resp_header("cache-control", "private, max-age=60")
+        |> send_resp(200, data)
+
+      nil ->
+        gravatar(conn, params)
+    end
+  end
+
+  defp gravatar(conn, params) do
     url = Path.join(@gravatar_base_url, ["avatar/", params["hash"]]) <> "?s=150&d=identicon"
 
     case HTTPClient.impl().get(url) do
       {:ok, %Finch.Response{status: 200, body: body, headers: headers}} ->
         conn
         |> forward_headers(headers)
+        # Plausible Plus: short cache, so a newly uploaded picture shows up quickly
+        |> put_resp_header("cache-control", "private, max-age=60")
         |> send_resp(200, body)
 
       {:error, _} ->

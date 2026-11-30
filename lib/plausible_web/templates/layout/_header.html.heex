@@ -100,6 +100,14 @@
                       <.dropdown_divider />
                     </div>
 
+                    <%!-- Plausible Plus: create a new, empty team from anywhere --%>
+                    <div :if={not (@my_team && @current_team && @my_team.id == @current_team.id)}>
+                      <.dropdown_item class="flex" href="/plus/teams/new">
+                        <span class="flex-1">Create a team</span>
+                      </.dropdown_item>
+                      <.dropdown_divider />
+                    </div>
+
                     <div :if={Plausible.Teams.setup?(@current_team)}>
                       <.dropdown_item
                         class="flex"

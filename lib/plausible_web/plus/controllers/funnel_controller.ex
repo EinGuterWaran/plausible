@@ -45,7 +45,12 @@ defmodule PlausibleWeb.Plus.FunnelController do
     site = conn.assigns.site
     query = Query.from(site, params)
     %{first: first, last: last} = query.utc_time_range
-    breakdown = if params["breakdown"] in PlausiblePlus.Revenue.breakdowns(), do: params["breakdown"], else: "goal"
+
+    breakdown =
+      if params["breakdown"] in PlausiblePlus.Revenue.breakdowns(),
+        do: params["breakdown"],
+        else: "goal"
+
     json(conn, PlausiblePlus.Revenue.report(site, first, last, breakdown))
   end
 

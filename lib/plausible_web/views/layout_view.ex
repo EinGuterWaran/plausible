@@ -134,6 +134,10 @@ defmodule PlausibleWeb.LayoutView do
         "Team",
         [
           %{key: "General", value: "team/general", icon: :adjustments_horizontal},
+          # Plausible Plus: who sees which site, as one matrix
+          if(current_team_role in [:owner, :admin],
+            do: %{key: "Site access", value: "team/access", icon: :user_group}
+          ),
           if(ee?() and current_team_role in [:owner, :billing],
             do: %{key: "Subscription", value: "billing/subscription", icon: :circle_stack}
           ),

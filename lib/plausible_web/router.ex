@@ -498,6 +498,22 @@ defmodule PlausibleWeb.Router do
     post "/share/:slug/authenticate", StatsController, :authenticate_shared_link
   end
 
+  # Plausible Plus: new teams and profile pictures
+  scope "/plus", PlausibleWeb.Plus do
+    pipe_through [:browser, :csrf, PlausibleWeb.RequireAccountPlug]
+
+    get "/teams/new", TeamController, :new
+    post "/teams", TeamController, :create
+    post "/settings/avatar", AvatarController, :upload
+    post "/settings/avatar/delete", AvatarController, :delete
+  end
+
+  scope "/settings", PlausibleWeb.Plus do
+    pipe_through [:browser, :csrf, PlausibleWeb.RequireAccountPlug]
+
+    get "/team/access", SiteAccessController, :index
+  end
+
   scope "/settings", PlausibleWeb do
     pipe_through [:browser, :csrf, PlausibleWeb.RequireAccountPlug]
 
