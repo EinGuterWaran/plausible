@@ -13,6 +13,12 @@ import { isComparisonEnabled } from '../../query-time-periods'
 import LineGraphWithRouter from './line-graph'
 import { useQueryContext } from '../../query-context'
 import { useSiteContext } from '../../site-context'
+// Plausible Plus: annotations in the graph
+import {
+  useAnnotations,
+  AnnotationButton,
+  confirmAndDelete
+} from '../../plus/annotations'
 
 function fetchTopStats(site, query) {
   const q = { ...query }
@@ -34,6 +40,9 @@ export default function VisitorGraph({ updateImportedDataInView }) {
   const site = useSiteContext()
 
   const isRealtime = query.period === 'realtime'
+  const annotations = useAnnotations(site)
+  const [editingAnnotation, setEditingAnnotation] = useState(null)
+  const today = new Date().toLocaleDateString('en-CA')
 
   const topStatsBoundary = useRef(null)
 
@@ -119,6 +128,12 @@ export default function VisitorGraph({ updateImportedDataInView }) {
     })
   }
 
+  // Plausible Plus: new annotations default to the end of the shown range
+  function defaultAnnotationDate() {
+    const lastLabel = (graphData?.labels || []).slice(-1)[0]?.slice(0, 10)
+    return lastLabel && lastLabel < today ? lastLabel : today
+  }
+
   function getStoredMetric() {
     return storage.getItem(`metric__${site.domain}`)
   }
@@ -200,6 +215,16 @@ export default function VisitorGraph({ updateImportedDataInView }) {
                 disabled={!topStatData.with_imported_switch.togglable}
               />
             )}
+            {!isRealtime && (
+              <AnnotationButton
+                site={site}
+                canEdit={annotations.canEdit}
+                defaultDate={defaultAnnotationDate()}
+                editing={editingAnnotation}
+                onClose={() => setEditingAnnotation(null)}
+                onSaved={annotations.reload}
+              />
+            )}
             <IntervalPicker onIntervalUpdate={onIntervalUpdate} />
           </div>
           <LineGraphWithRouter
@@ -207,6 +232,12 @@ export default function VisitorGraph({ updateImportedDataInView }) {
               ...graphData,
               interval: getCurrentInterval(site, query)
             }}
+            annotations={isRealtime ? [] : annotations.annotations}
+            canEditAnnotations={annotations.canEdit}
+            onEditAnnotation={setEditingAnnotation}
+            onDeleteAnnotation={(note) =>
+              confirmAndDelete(site, note, annotations.reload)
+            }
           />
         </div>
       </FadeIn>

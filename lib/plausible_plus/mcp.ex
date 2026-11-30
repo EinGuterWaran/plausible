@@ -34,7 +34,7 @@ defmodule PlausiblePlus.Mcp do
     [
       tool(
         "list_sites",
-        "All websites you can access in Plausible, with domain and timezone.",
+        "All websites you can access in Plausible, with domain, timezone and labels (groups the user made, e.g. one per business).",
         %{}
       ),
       tool(
@@ -140,6 +140,26 @@ defmodule PlausiblePlus.Mcp do
           }
         },
         ["site"]
+      ),
+      tool(
+        "list_annotations",
+        "Annotations of a site: short notes on a date shown in the dashboard graph (launches, campaigns, outages). Use them to explain changes in traffic.",
+        %{
+          "site" => %{"type" => "string"},
+          "from" => %{"type" => "string", "description" => "YYYY-MM-DD, optional"},
+          "to" => %{"type" => "string", "description" => "YYYY-MM-DD, optional"}
+        },
+        ["site"]
+      ),
+      tool(
+        "add_annotation",
+        "Adds an annotation (a note on a date) to a site's dashboard graph. Needs editor access. Only add one when the user asks for it.",
+        %{
+          "site" => %{"type" => "string"},
+          "date" => %{"type" => "string", "description" => "YYYY-MM-DD"},
+          "text" => %{"type" => "string", "maxLength" => 280}
+        },
+        ["site", "date", "text"]
       )
     ]
   end
@@ -156,17 +176,31 @@ defmodule PlausiblePlus.Mcp do
   # ---------- Calls ----------
 
   def call(user, "list_sites", _args) do
-    {:ok, Enum.map(sites(user), &%{domain: &1.domain, timezone: &1.timezone})}
+    sites = sites(user)
+    labels = labels_by_site(sites)
+
+    {:ok,
+     Enum.map(
+       sites,
+       &%{domain: &1.domain, timezone: &1.timezone, labels: Map.get(labels, &1.id, [])}
+     )}
   end
 
   def call(user, "overview_all_sites", args) do
     period = Map.get(args, "date_range", "30d")
     sites = sites(user)
+    labels = labels_by_site(sites)
 
     per_site =
       Enum.map(sites, fn site ->
         stats = PlausibleWeb.Plus.Live.AllSites.compute([site], period)
-        %{site: site.domain, current: stats.current, change_percent: stats.change}
+
+        %{
+          site: site.domain,
+          labels: Map.get(labels, site.id, []),
+          current: stats.current,
+          change_percent: stats.change
+        }
       end)
       |> Enum.sort_by(& &1.current.visitors, :desc)
 
@@ -269,9 +303,43 @@ defmodule PlausiblePlus.Mcp do
     end
   end
 
+  def call(user, "list_annotations", args) do
+    with {:ok, site} <- site(user, args["site"]) do
+      from = date_or(args["from"], ~D[1970-01-01])
+      to = date_or(args["to"], ~D[2999-12-31])
+      {:ok, PlausiblePlus.Annotations.list(site, from, to)}
+    end
+  end
+
+  def call(user, "add_annotation", args) do
+    with {:ok, site} <- site(user, args["site"], [:owner, :admin, :editor, :super_admin]),
+         {:ok, id} <- PlausiblePlus.Annotations.create(site, user, args["date"], args["text"]) do
+      {:ok, %{id: id, site: site.domain, date: args["date"], text: args["text"]}}
+    end
+  end
+
   def call(_user, name, _args), do: {:error, "Unknown tool #{name}"}
 
+  defp date_or(value, default) when is_binary(value) do
+    case Date.from_iso8601(value) do
+      {:ok, date} -> date
+      _ -> default
+    end
+  end
+
+  defp date_or(_, default), do: default
+
   # ---------- Helpers ----------
+
+  # site id => label names (Plausible Plus labels of the site's team)
+  defp labels_by_site(sites) do
+    sites
+    |> Enum.map(& &1.team_id)
+    |> Enum.uniq()
+    |> Enum.flat_map(&PlausiblePlus.SiteLabels.list(%{id: &1}))
+    |> Enum.flat_map(fn label -> Enum.map(label.site_ids, &{&1, label.name}) end)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  end
 
   defp sites(user) do
     Plausible.Sites.list(user, %{"page_size" => 1000}).entries

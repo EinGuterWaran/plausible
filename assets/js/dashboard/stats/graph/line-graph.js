@@ -10,6 +10,8 @@ import classNames from 'classnames'
 import { hasConversionGoalFilter } from '../../util/filters'
 import { MetricFormatterShort } from '../reports/metric-formatter'
 import { UIMode, useTheme } from '../../theme-context'
+// Plausible Plus: annotations in the graph
+import { AnnotationLayer } from '../../plus/annotations'
 
 const calculateMaximumY = function (dataset) {
   const yAxisValues = dataset
@@ -28,6 +30,12 @@ class LineGraph extends React.Component {
     super(props)
     this.regenerateChart = this.regenerateChart.bind(this)
     this.updateWindowDimensions = this.updateWindowDimensions.bind(this)
+    this.state = { chartVersion: 0 }
+  }
+
+  // Plausible Plus: re-place the annotation markers when the chart changes
+  bumpChart() {
+    this.setState((state) => ({ chartVersion: state.chartVersion + 1 }))
   }
 
   getGraphMetric() {
@@ -182,6 +190,7 @@ class LineGraph extends React.Component {
   componentDidMount() {
     if (this.props.graphData) {
       this.chart = this.regenerateChart()
+      this.bumpChart()
     }
     window.addEventListener('mousemove', this.repositionTooltip)
   }
@@ -200,6 +209,7 @@ class LineGraph extends React.Component {
         }
         this.chart = this.regenerateChart()
         this.chart.update()
+        this.bumpChart()
       }
 
       if (tooltip) {
@@ -235,6 +245,7 @@ class LineGraph extends React.Component {
    */
   updateWindowDimensions(chart, dimensions) {
     chart.options.scales.x.ticks.maxTicksLimit = dimensions.width < 720 ? 5 : 8
+    setTimeout(() => this.bumpChart(), 0)
   }
 
   maybeHopToHoveredPeriod(e) {
@@ -266,6 +277,16 @@ class LineGraph extends React.Component {
       <FadeIn show={graphData}>
         <div className="relative h-96 print:h-auto print:pb-8 w-full z-0">
           <canvas id="main-graph-canvas" className={canvasClass}></canvas>
+          <AnnotationLayer
+            chart={this.chart}
+            version={this.state.chartVersion}
+            labels={graphData?.labels || []}
+            interval={graphData?.interval}
+            annotations={this.props.annotations || []}
+            canEdit={!!this.props.canEditAnnotations}
+            onEdit={this.props.onEditAnnotation || (() => {})}
+            onDelete={this.props.onDeleteAnnotation || (() => {})}
+          />
         </div>
       </FadeIn>
     )

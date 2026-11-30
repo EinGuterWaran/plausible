@@ -297,6 +297,15 @@ defmodule PlausibleWeb.Router do
       end
     end
 
+    # Plausible Plus: notes in the dashboard graph
+    scope "/:domain/plus-annotations", PlausibleWeb.Plus,
+      private: %{allow_consolidated_views: true} do
+      get "/", AnnotationsController, :index
+      post "/", AnnotationsController, :create
+      patch "/:id", AnnotationsController, :update
+      delete "/:id", AnnotationsController, :delete
+    end
+
     scope "/:domain/segments", PlausibleWeb.Api.Internal,
       private: %{allow_consolidated_views: true} do
       post "/", SegmentsController, :create
