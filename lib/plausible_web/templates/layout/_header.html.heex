@@ -91,23 +91,7 @@
                       Account settings
                     </.dropdown_item>
 
-                    <div :if={@my_team && @my_team.id == @current_team.id}>
-                      <.dropdown_item class="flex" href={Routes.team_setup_path(@conn, :setup)}>
-                        <span data-test="create-a-team-cta" class="flex-1">
-                          Create a team
-                        </span>
-                      </.dropdown_item>
-                      <.dropdown_divider />
-                    </div>
-
-                    <%!-- Plausible Plus: create a new, empty team from anywhere --%>
-                    <div :if={!(@my_team && @current_team && @my_team.id == @current_team.id)}>
-                      <.dropdown_item class="flex" href="/plus/teams/new">
-                        <span class="flex-1">Create a team</span>
-                      </.dropdown_item>
-                      <.dropdown_divider />
-                    </div>
-
+                    <%!-- Plausible Plus: "Create new team" sits below the teams (team_switcher) --%>
                     <div :if={Plausible.Teams.setup?(@current_team)}>
                       <.dropdown_item
                         class="flex"

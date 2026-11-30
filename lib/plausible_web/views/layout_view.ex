@@ -222,30 +222,61 @@ defmodule PlausibleWeb.LayoutView do
       <.dropdown_item>
         <div class="text-xs text-gray-500 dark:text-gray-400">Teams</div>
       </.dropdown_item>
+      <%!-- Plausible Plus: current team with a check, "Create new team" below the teams --%>
       <.dropdown_item
         :for={team <- @teams}
+        class="!flex items-center justify-between gap-x-4"
         href={Routes.site_path(@conn, :index, __team: team.identifier)}
       >
         <p
           class={[
-            if(team.id == @selected_id,
-              do: "border-r-4 border-indigo-400 font-bold",
-              else: "font-medium"
-            ),
-            "truncate text-gray-900 dark:text-gray-100 pr-4"
+            if(team.id == @selected_id, do: "font-bold", else: "font-medium"),
+            "truncate text-gray-900 dark:text-gray-100"
           ]}
           role="none"
         >
           {Teams.name(team)}
         </p>
+        <Heroicons.check
+          :if={team.id == @selected_id}
+          class="size-4 shrink-0 text-gray-500 dark:text-gray-400"
+        />
       </.dropdown_item>
       <.dropdown_item :if={@more_teams?} href={Routes.auth_path(@conn, :select_team)}>
         Switch to Another Team
       </.dropdown_item>
+      <.plus_create_team_item />
       """
     else
-      ~H""
+      # Plausible Plus: only the personal sites so far, still offer a new team
+      assigns =
+        assign(assigns,
+          personal_name: Teams.name(assigns[:my_team])
+        )
+
+      ~H"""
+      <.dropdown_item>
+        <div class="text-xs text-gray-500 dark:text-gray-400">Teams</div>
+      </.dropdown_item>
+      <.dropdown_item class="!flex items-center justify-between gap-x-4" href="/sites">
+        <p class="truncate font-bold text-gray-900 dark:text-gray-100" role="none">
+          {@personal_name}
+        </p>
+        <Heroicons.check class="size-4 shrink-0 text-gray-500 dark:text-gray-400" />
+      </.dropdown_item>
+      <.plus_create_team_item />
+      """
     end
+  end
+
+  # Plausible Plus: creates a new, empty team (see PlausibleWeb.Plus.TeamController)
+  defp plus_create_team_item(assigns) do
+    ~H"""
+    <.dropdown_item class="!flex items-center justify-between gap-x-4" href="/plus/teams/new">
+      <span data-test="create-a-team-cta">Create new team</span>
+      <Heroicons.plus class="size-4 shrink-0 text-gray-500 dark:text-gray-400" />
+    </.dropdown_item>
+    """
   end
 
   def trial_notification(team) do

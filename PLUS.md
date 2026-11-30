@@ -18,7 +18,7 @@ This is Plausible Community Edition with a few extra features. Branch `plus` = l
 | **Annotations** | Notes on a date in the dashboard graph (e.g. launches, newsletters). Editors add them with the note icon above the graph, everyone who can see the dashboard sees them. The "All sites" dashboard also shows the notes of its sites. Claude can read and add them (MCP tools list_annotations, add_annotation). Stored in `plausible_plus.annotations`, separate from Plausible's own annotations that are coming in a later CE release |
 | **Slack from Claude** | MCP tool post_to_slack sends a message as the Plausible bot into the Slack channel of Team settings → Alerts (used by the Monday digest) |
 | **Labels in Claude** | list_sites and overview_all_sites return each site's labels, so the weekly digest can group by business |
-| **Create a team** | "Create a team" in the account menu from anywhere, creates a new empty team (like newer Plausible versions) |
+| **Create a team** | "Create new team" with a plus right below the teams in the account menu (like Plausible Cloud), from anywhere, creates a new empty team (like newer Plausible versions) |
 | **Site access** | Team settings → Site access: one matrix of sites and people. Give guests Viewer/Editor per site, limit team members to specific sites, invite people for selected sites |
 | **Profile picture** | Account settings → Preferences: upload your own picture instead of Gravatar |
 | **Sites API** | `/api/v1/sites` (same paths as Plausible's Sites API) |
