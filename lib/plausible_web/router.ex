@@ -512,6 +512,7 @@ defmodule PlausibleWeb.Router do
     pipe_through [:browser, :csrf, PlausibleWeb.RequireAccountPlug]
 
     get "/team/access", SiteAccessController, :index
+    get "/team/alerts", AlertsController, :index
   end
 
   scope "/settings", PlausibleWeb do

@@ -795,7 +795,9 @@ base_cron = [
   # Every 2 hours
   {"0 */2 * * *", Plausible.Workers.ExpireDomainChangeTransitions},
   # Daily at midnight
-  {"0 0 * * *", Plausible.Workers.LocationsSync}
+  {"0 0 * * *", Plausible.Workers.LocationsSync},
+  # Plausible Plus: Slack alerts, hourly a few minutes past the hour
+  {"7 * * * *", PlausiblePlus.Workers.SlackAlerts}
 ]
 
 cloud_cron = [
@@ -832,7 +834,9 @@ base_queues = [
   domain_change_transition: 1,
   check_accept_traffic_until: 1,
   clickhouse_clean_sites: 1,
-  locations_sync: 1
+  locations_sync: 1,
+  # Plausible Plus
+  plus_alerts: 1
 ]
 
 cloud_queues = [

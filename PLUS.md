@@ -14,6 +14,7 @@ This is Plausible Community Edition with a few extra features. Branch `plus` = l
 | **Labels** | Group sites with labels (e.g. one per business) and filter the sites page with chips. The "All sites" card then shows the totals of that label. Remembered per user |
 | **Chart values on hover** | The small charts on the sites page show date/hour and visitors on hover |
 | **Sort sites** | Sort dropdown next to the search on the sites page: most/fewest visitors (in the selected time range), name A-Z/Z-A. Pinned sites stay on top, the choice is remembered per user |
+| **Slack alerts** | Team settings → Alerts: connect a Slack incoming webhook and get a message when a site stops tracking (and when it is back), traffic spikes (with the top source) or drops. Checked hourly by an Oban job, compared with the same time on the days before |
 | **Create a team** | "Create a team" in the account menu from anywhere, creates a new empty team (like newer Plausible versions) |
 | **Site access** | Team settings → Site access: one matrix of sites and people. Give guests Viewer/Editor per site, limit team members to specific sites, invite people for selected sites |
 | **Profile picture** | Account settings → Preferences: upload your own picture instead of Gravatar |

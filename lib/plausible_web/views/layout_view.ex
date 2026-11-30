@@ -138,6 +138,10 @@ defmodule PlausibleWeb.LayoutView do
           if(current_team_role in [:owner, :admin],
             do: %{key: "Site access", value: "team/access", icon: :user_group}
           ),
+          # Plausible Plus: Slack alerts for the team's sites
+          if(current_team_role in [:owner, :admin],
+            do: %{key: "Alerts", value: "team/alerts", icon: :bell_alert}
+          ),
           if(ee?() and current_team_role in [:owner, :billing],
             do: %{key: "Subscription", value: "billing/subscription", icon: :circle_stack}
           ),
