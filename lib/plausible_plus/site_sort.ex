@@ -59,7 +59,10 @@ defmodule PlausiblePlus.SiteSort do
   `Scrivener.Page`), sorted by `sort`.
   """
   def list_with_invitations(sort, user, params, opts) do
-    if sort == "name_asc" do
+    label_ids = Keyword.get(opts, :site_ids)
+    opts = Keyword.drop(opts, [:site_ids])
+
+    if sort == "name_asc" and is_nil(label_ids) do
       # Plausible's own order: invitations, pinned, then domain A-Z
       Plausible.Sites.list_with_invitations(user, params, opts)
     else
@@ -71,6 +74,18 @@ defmodule PlausiblePlus.SiteSort do
         )
 
       period = Keyword.get(opts, :period, PlausiblePlus.SitePeriod.default())
+
+      # a label is selected: only its sites (open invitations stay visible)
+      all =
+        if label_ids do
+          %{
+            all
+            | entries:
+                Enum.filter(all.entries, &(&1.entry_type == "invitation" or &1.id in label_ids))
+          }
+        else
+          all
+        end
 
       visitors =
         if String.starts_with?(sort, "visitors"),
@@ -90,9 +105,11 @@ defmodule PlausiblePlus.SiteSort do
   end
 
   defp key(site, "name_desc", _), do: site.domain
+  defp key(site, "name_asc", _), do: site.domain
   defp key(site, _visitors_sort, visitors), do: {Map.get(visitors, site.domain, 0), site.domain}
 
   defp sorter("name_desc"), do: :desc
+  defp sorter("name_asc"), do: :asc
   defp sorter("visitors_asc"), do: &visitors_asc/2
   defp sorter(_), do: &visitors_desc/2
 

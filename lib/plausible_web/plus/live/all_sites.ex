@@ -10,7 +10,12 @@ defmodule PlausibleWeb.Plus.Live.AllSites do
   import Ecto.Query
   alias Plausible.Stats.{Query, QueryBuilder}
 
-  @periods [{"day", "Today"}, {"7d", "Last 7 days"}, {"30d", "Last 30 days"}, {"month", "Month to date"}]
+  @periods [
+    {"day", "Today"},
+    {"7d", "Last 7 days"},
+    {"30d", "Last 30 days"},
+    {"month", "Month to date"}
+  ]
   @metrics [:visitors, :visits, :pageviews, :bounce_rate, :visit_duration]
 
   def update(assigns, socket) do
@@ -53,7 +58,8 @@ defmodule PlausibleWeb.Plus.Live.AllSites do
                 "text-sm px-2.5 py-1 rounded-md transition-colors duration-150",
                 if(value == @period,
                   do: "bg-gray-100 dark:bg-gray-750 font-medium text-gray-900 dark:text-gray-100",
-                  else: "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100"
+                  else:
+                    "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100"
                 )
               ]}
             >

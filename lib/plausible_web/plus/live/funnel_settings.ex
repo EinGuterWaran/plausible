@@ -10,7 +10,9 @@ defmodule PlausibleWeb.Plus.Live.FunnelSettings do
     socket =
       socket
       |> assign_new(:site, fn %{current_user: current_user} ->
-        Plausible.Sites.get_for_user!(current_user, domain, roles: [:owner, :admin, :editor, :super_admin])
+        Plausible.Sites.get_for_user!(current_user, domain,
+          roles: [:owner, :admin, :editor, :super_admin]
+        )
       end)
 
     site = socket.assigns.site
@@ -84,12 +86,16 @@ defmodule PlausibleWeb.Plus.Live.FunnelSettings do
               </p>
               <div class="flex flex-col gap-2">
                 <div :for={i <- 0..(Funnel.max_steps() - 1)} class="flex items-center gap-2">
-                  <span class="w-6 text-sm font-medium text-gray-500 dark:text-gray-400">{i + 1}.</span>
+                  <span class="w-6 text-sm font-medium text-gray-500 dark:text-gray-400">
+                    {i + 1}.
+                  </span>
                   <select
                     name={"kind[#{i}]"}
                     class="w-1/2 text-sm text-gray-900 dark:text-white dark:bg-gray-750 block pl-3.5 py-2.5 border-gray-300 dark:border-gray-800 transition-all duration-150 focus:outline-none focus:ring-3 focus:ring-indigo-500/20 dark:focus:ring-indigo-500/25 focus:border-indigo-500 rounded-md"
                   >
-                    <option value="">{if i < Funnel.min_steps(), do: "Choose a step", else: "No step"}</option>
+                    <option value="">
+                      {if i < Funnel.min_steps(), do: "Choose a step", else: "No step"}
+                    </option>
                     <optgroup label="Goals">
                       <option
                         :for={goal <- @goals}
@@ -101,7 +107,9 @@ defmodule PlausibleWeb.Plus.Live.FunnelSettings do
                     </optgroup>
                     <optgroup label="Custom">
                       <option value="page" selected={kind_at(@form, i) == "page"}>Page path …</option>
-                      <option value="event" selected={kind_at(@form, i) == "event"}>Custom event …</option>
+                      <option value="event" selected={kind_at(@form, i) == "event"}>
+                        Custom event …
+                      </option>
                     </optgroup>
                   </select>
                   <input
@@ -139,9 +147,12 @@ defmodule PlausibleWeb.Plus.Live.FunnelSettings do
               <.td truncate max_width="max-w-64">
                 <div class="font-medium text-sm">{funnel.name}</div>
                 <div class="text-gray-400 dark:text-gray-500 truncate">
-                  {if funnel.scope == "visitor", do: "Per visitor", else: "Per visit"} · {if funnel.mode == "strict",
-                    do: "Steps directly in a row",
-                    else: "Other activity allowed"}
+                  {if funnel.scope == "visitor", do: "Per visitor", else: "Per visit"} · {if funnel.mode ==
+                                                                                               "strict",
+                                                                                             do:
+                                                                                               "Steps directly in a row",
+                                                                                             else:
+                                                                                               "Other activity allowed"}
                 </div>
               </.td>
               <.td hide_on_mobile>
@@ -150,7 +161,11 @@ defmodule PlausibleWeb.Plus.Live.FunnelSettings do
                 </span>
               </.td>
               <.td actions>
-                <.edit_button phx-click="edit" phx-value-id={funnel.id} id={"edit-funnel-#{funnel.id}"} />
+                <.edit_button
+                  phx-click="edit"
+                  phx-value-id={funnel.id}
+                  id={"edit-funnel-#{funnel.id}"}
+                />
                 <.delete_button
                   phx-click="delete"
                   phx-value-id={funnel.id}
@@ -186,7 +201,13 @@ defmodule PlausibleWeb.Plus.Live.FunnelSettings do
   def handle_event("save", params, socket) do
     site = socket.assigns.site
     form = form_params(params)
-    attrs = %{"name" => form["name"], "scope" => form["scope"], "mode" => form["mode"], "steps" => steps_from_form(form)}
+
+    attrs = %{
+      "name" => form["name"],
+      "scope" => form["scope"],
+      "mode" => form["mode"],
+      "steps" => steps_from_form(form)
+    }
 
     result =
       case socket.assigns.editing do
@@ -215,7 +236,14 @@ defmodule PlausibleWeb.Plus.Live.FunnelSettings do
      |> put_live_flash(:success, "Funnel removed")}
   end
 
-  defp blank_form, do: %{"name" => "", "scope" => "session", "mode" => "sequential", "kind" => %{}, "value" => %{}}
+  defp blank_form,
+    do: %{
+      "name" => "",
+      "scope" => "session",
+      "mode" => "sequential",
+      "kind" => %{},
+      "value" => %{}
+    }
 
   defp form_params(params) do
     %{
@@ -241,7 +269,13 @@ defmodule PlausibleWeb.Plus.Live.FunnelSettings do
         end
       end)
 
-    %{"name" => funnel.name, "scope" => funnel.scope, "mode" => funnel.mode, "kind" => kinds, "value" => values}
+    %{
+      "name" => funnel.name,
+      "scope" => funnel.scope,
+      "mode" => funnel.mode,
+      "kind" => kinds,
+      "value" => values
+    }
   end
 
   defp kind_at(form, i), do: Map.get(form["kind"], to_string(i), "")
@@ -262,8 +296,12 @@ defmodule PlausibleWeb.Plus.Live.FunnelSettings do
   defp error_message(changeset) do
     changeset
     |> Ecto.Changeset.traverse_errors(fn {msg, opts} ->
-      Enum.reduce(opts, msg, fn {key, value}, acc -> String.replace(acc, "%{#{key}}", to_string(value)) end)
+      Enum.reduce(opts, msg, fn {key, value}, acc ->
+        String.replace(acc, "%{#{key}}", to_string(value))
+      end)
     end)
-    |> Enum.map_join(". ", fn {field, msgs} -> "#{String.capitalize(to_string(field))}: #{Enum.join(msgs, ", ")}" end)
+    |> Enum.map_join(". ", fn {field, msgs} ->
+      "#{String.capitalize(to_string(field))}: #{Enum.join(msgs, ", ")}"
+    end)
   end
 end

@@ -9,7 +9,9 @@ This is Plausible Community Edition with a few extra features. Branch `plus` = l
 | **Funnels** | Site settings → Funnels, and the "Funnels" tab on the dashboard |
 | **Revenue** | Tracked with the normal `revenue` option, shown in the "Revenue" tab on the dashboard |
 | **All sites** | Consolidated view: an "All sites" card on the sites page that opens a full dashboard with all sites of the team combined. Uses the consolidated view support that is already in Plausible core |
-| **Time range on the sites page** | Dropdown next to the search: last 24 hours, 7 days, 30 days, 12 months or all time for the cards (longer ranges include imported data), the "All sites" card and sorting. Remembered per user |
+| **Time range on the sites page** | Dropdown next to the search: realtime (current visitors), last 60 minutes, last 24 hours, 7 days, 30 days, 12 months or all time for the cards (longer ranges include imported data), the "All sites" card and sorting. Remembered per user |
+| **Current visitors** | Green dot "N current visitors" next to the dropdowns, over all sites of the team (or the selected label). Refreshes every 30 seconds, a click switches to realtime |
+| **Labels** | Group sites with labels (e.g. one per business) and filter the sites page with chips. The "All sites" card then shows the totals of that label. Remembered per user |
 | **Chart values on hover** | The small charts on the sites page show date/hour and visitors on hover |
 | **Sort sites** | Sort dropdown next to the search on the sites page: most/fewest visitors (in the selected time range), name A-Z/Z-A. Pinned sites stay on top, the choice is remembered per user |
 | **Create a team** | "Create a team" in the account menu from anywhere, creates a new empty team (like newer Plausible versions) |

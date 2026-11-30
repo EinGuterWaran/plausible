@@ -34,6 +34,18 @@ defmodule PlausibleWeb.Live.Sites do
       # Plausible Plus: remembered sort order of the sites list
       |> assign(:plus_sort, PlausiblePlus.SiteSort.get(user))
       |> assign(:plus_period, PlausiblePlus.SitePeriod.get(user))
+      # Plausible Plus: remembered label filter
+      |> assign(:plus_label, PlausiblePlus.SiteLabels.selected(user, team))
+      |> assign(:plus_current_visitors, nil)
+
+    # Plausible Plus: live numbers (green dot, realtime ranges) every 30 seconds
+    socket =
+      if connected?(socket) do
+        :timer.send_interval(30_000, :plus_tick)
+        assign_current_visitors(socket)
+      else
+        socket
+      end
 
     {:ok, socket}
   end
@@ -128,6 +140,7 @@ defmodule PlausibleWeb.Live.Sites do
           <%!-- Plausible Plus: sort the sites list --%>
           <PlausibleWeb.Plus.Components.SiteSort.period_dropdown period={@plus_period} />
           <PlausibleWeb.Plus.Components.SiteSort.dropdown sort={@plus_sort} />
+          <PlausibleWeb.Plus.Components.SiteSort.current_visitors count={@plus_current_visitors} />
         </div>
         <PrimaDropdown.dropdown
           :if={@consolidated_view_cta_dismissed?}
@@ -160,6 +173,16 @@ defmodule PlausibleWeb.Live.Sites do
           <Heroicons.plus class="size-4" /> Add website
         </a>
       </div>
+
+      <%!-- Plausible Plus: label filter --%>
+      <.live_component
+        :if={not @is_empty_state? and not is_nil(@current_team)}
+        module={PlausibleWeb.Plus.Live.SiteLabels}
+        id="plus-site-labels"
+        team={@current_team}
+        user={@current_user}
+        selected={@plus_label}
+      />
 
       <p :if={@searching? and @sites.entries == []} class="mt-4 dark:text-gray-100 text-center">
         No sites found. Try a different search term.
@@ -216,6 +239,7 @@ defmodule PlausibleWeb.Live.Sites do
             consolidated_stats={@consolidated_stats}
             current_user={@current_user}
             current_team={@current_team}
+            plus_label={@plus_label}
           />
           <%= for site <- @sites.entries do %>
             <.site
@@ -407,9 +431,15 @@ defmodule PlausibleWeb.Live.Sites do
             <span class="size-8 sm:size-10 bg-indigo-600 text-white p-1.5 sm:p-2 rounded-lg sm:rounded-xl">
               <.globe_icon />
             </span>
+            <%!-- Plausible Plus: totals of the selected label --%>
             <h3 class="text-gray-900 font-medium text-md sm:text-lg leading-tight dark:text-gray-100">
-              All sites
+              {if assigns[:plus_label], do: @plus_label.name, else: "All sites"}
             </h3>
+            <span :if={assigns[:plus_label]} class="text-sm text-gray-500 dark:text-gray-400">
+              {length(@plus_label.site_ids)} {if length(@plus_label.site_ids) == 1,
+                do: "site",
+                else: "sites"} combined
+            </span>
           </div>
           <span
             :if={is_map(@consolidated_stats)}
@@ -685,11 +715,16 @@ defmodule PlausibleWeb.Live.Sites do
               {large_number_format(@hourly_stats.visitors)}
             </p>
             <p class="text-gray-600 dark:text-gray-400">
-              visitor<span :if={@hourly_stats.visitors != 1}>s</span> in {Map.get(
-                @hourly_stats,
-                :period_label,
-                "last 24h"
-              )}
+              <%!-- Plausible Plus: wording follows the selected time range --%>
+              <%= if Map.get(@hourly_stats, :period_label) == "now" do %>
+                current visitor<span :if={@hourly_stats.visitors != 1}>s</span>
+              <% else %>
+                visitor<span :if={@hourly_stats.visitors != 1}>s</span> in {Map.get(
+                  @hourly_stats,
+                  :period_label,
+                  "last 24h"
+                )}
+              <% end %>
             </p>
           </div>
 
@@ -1018,6 +1053,44 @@ defmodule PlausibleWeb.Live.Sites do
     end
   end
 
+  # Plausible Plus: a label chip was clicked or the selected label changed
+  def handle_info({:plus_label, label}, socket) do
+    socket =
+      socket
+      |> assign(:plus_label, label)
+      |> assign(:consolidated_stats, :loading)
+      |> reset_pagination()
+      |> load_sites()
+      |> assign_current_visitors()
+
+    {:noreply, socket}
+  end
+
+  # Plausible Plus: refresh the live numbers
+  def handle_info(:plus_tick, socket) do
+    socket = assign_current_visitors(socket)
+
+    socket =
+      if socket.assigns.plus_period in ["realtime", "60m"],
+        do: load_sites(socket),
+        else: socket
+
+    {:noreply, socket}
+  end
+
+  defp assign_current_visitors(socket) do
+    label = socket.assigns.plus_label
+
+    assign(
+      socket,
+      :plus_current_visitors,
+      PlausiblePlus.Realtime.team_current_visitors(
+        socket.assigns.current_team,
+        label && label.site_ids
+      )
+    )
+  end
+
   defp load_sites(%{assigns: assigns} = socket) do
     # Plausible Plus: sorted sites list
     sites =
@@ -1027,7 +1100,8 @@ defmodule PlausibleWeb.Live.Sites do
         assigns.params,
         filter_by_domain: assigns.filter_text,
         team: assigns.current_team,
-        period: assigns.plus_period
+        period: assigns.plus_period,
+        site_ids: assigns.plus_label && assigns.plus_label.site_ids
       )
 
     hourly_stats =
@@ -1049,7 +1123,12 @@ defmodule PlausibleWeb.Live.Sites do
 
     consolidated_stats =
       if connected?(socket),
-        do: load_consolidated_stats(assigns.consolidated_view, assigns.plus_period),
+        do:
+          load_consolidated_stats(
+            assigns.consolidated_view,
+            assigns.plus_period,
+            assigns.plus_label && assigns.plus_label.site_ids
+          ),
         else: :loading
 
     invitations = extract_invitations(sites.entries, assigns.current_team)
@@ -1199,7 +1278,7 @@ defmodule PlausibleWeb.Live.Sites do
     end
 
     # Plausible Plus: the time range only applies to the CE implementation
-    defp load_consolidated_stats(consolidated_view, _period),
+    defp load_consolidated_stats(consolidated_view, _period, _site_ids),
       do: load_consolidated_stats(consolidated_view)
 
     defp load_consolidated_stats(consolidated_view) do
@@ -1231,10 +1310,10 @@ defmodule PlausibleWeb.Live.Sites do
       end
     end
 
-    defp load_consolidated_stats(nil, _period), do: nil
+    defp load_consolidated_stats(nil, _period, _site_ids), do: nil
 
-    defp load_consolidated_stats(consolidated_view, period) do
-      case PlusView.overview(consolidated_view, period) do
+    defp load_consolidated_stats(consolidated_view, period, site_ids) do
+      case PlusView.overview(consolidated_view, period, site_ids: site_ids) do
         {:ok, stats} -> stats
         {:error, _} -> nil
       end

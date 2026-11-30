@@ -115,20 +115,23 @@ defmodule PlausibleWeb.Plus.Components.HoverChart do
 
   defp label(nil, _, _), do: nil
 
-  defp label(%NaiveDateTime{} = dt, :hour, tz) do
-    local =
-      with tz when is_binary(tz) <- tz,
-           {:ok, utc} <- DateTime.from_naive(dt, "Etc/UTC"),
-           {:ok, shifted} <- DateTime.shift_zone(utc, tz) do
-        shifted
-      else
-        _ -> dt
-      end
+  defp label(%NaiveDateTime{} = dt, :hour, tz),
+    do: Calendar.strftime(local(dt, tz), "%a %-d %b, %H:00")
 
-    Calendar.strftime(local, "%a %-d %b, %H:00")
-  end
+  defp label(%NaiveDateTime{} = dt, :minute, tz),
+    do: Calendar.strftime(local(dt, tz), "%H:%M")
 
   defp label(%Date{} = d, :month, _), do: Calendar.strftime(d, "%B %Y")
   defp label(%Date{} = d, _, _), do: Calendar.strftime(d, "%a, %-d %b %Y")
   defp label(_, _, _), do: nil
+
+  defp local(dt, tz) do
+    with tz when is_binary(tz) <- tz,
+         {:ok, utc} <- DateTime.from_naive(dt, "Etc/UTC"),
+         {:ok, shifted} <- DateTime.shift_zone(utc, tz) do
+      shifted
+    else
+      _ -> dt
+    end
+  end
 end

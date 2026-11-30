@@ -106,14 +106,18 @@ defmodule PlausiblePlus.ConsolidatedView do
   Numbers for the card on the sites page for the selected range (see
   `PlausiblePlus.SitePeriod`). The longer ranges include imported data.
   """
-  def overview(view, period \\ "24h", now \\ DateTime.utc_now())
+  # opts: site_ids (only these sites of the team, e.g. a label), now
+  def overview(view, period \\ "24h", opts \\ [])
 
-  def overview(%Site{} = view, "24h", now) do
-    {from, now, prev_from} = PlausiblePlus.SitePeriod.window("24h", now)
+  def overview(%Site{} = view, "24h", opts) do
+    {from, now, prev_from} =
+      PlausiblePlus.SitePeriod.window("24h", Keyword.get(opts, :now, DateTime.utc_now()))
 
-    current = aggregate(view, from, now)
-    previous = aggregate(view, prev_from, from)
-    intervals = view |> team_sites() |> hourly_24h()
+    ids = Keyword.get(opts, :site_ids)
+    sites = team_sites(view, ids)
+    current = aggregate(view, from, now, ids)
+    previous = aggregate(view, prev_from, from, ids)
+    intervals = hourly_24h(sites)
 
     {:ok,
      %{
@@ -137,8 +141,12 @@ defmodule PlausiblePlus.ConsolidatedView do
       {:error, :inaccessible}
   end
 
-  def overview(%Site{} = view, period, _now) do
-    {:ok, view |> team_sites() |> PlausiblePlus.SitePeriod.combined_overview(period)}
+  def overview(%Site{} = view, period, opts) do
+    {:ok,
+     view
+     |> team_sites(Keyword.get(opts, :site_ids))
+     |> PlausiblePlus.SitePeriod.combined_overview(period)
+     |> Map.put(:timezone, view.timezone)}
   rescue
     error ->
       require Logger
@@ -146,8 +154,12 @@ defmodule PlausiblePlus.ConsolidatedView do
       {:error, :inaccessible}
   end
 
-  defp team_sites(view) do
+  defp team_sites(view, nil) do
     Repo.all(from(s in Site.regular(), where: s.team_id == ^view.team_id))
+  end
+
+  defp team_sites(view, ids) do
+    Repo.all(from(s in Site.regular(), where: s.team_id == ^view.team_id and s.id in ^ids))
   end
 
   # the per-site 24h charts of Plausible, added up hour by hour
@@ -167,9 +179,13 @@ defmodule PlausiblePlus.ConsolidatedView do
 
   @metrics [:visitors, :visits, :pageviews, :views_per_visit]
 
-  defp aggregate(view, from, to) do
+  defp aggregate(view, from, to, ids) do
     query =
       QueryBuilder.build!(view, input_date_range: {:datetime_range, from, to}, metrics: @metrics)
+
+    # a label: count only its sites (the label's ids are always a subset of the team's)
+    query =
+      if ids, do: struct!(query, consolidated_site_ids: [0 | ids]), else: query
 
     %{results: results} = Plausible.Stats.query(view, query)
 

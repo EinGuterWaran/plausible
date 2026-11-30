@@ -15,6 +15,8 @@ defmodule PlausiblePlus.SitePeriod do
   alias Plausible.Repo
 
   @options [
+    {"realtime", "Realtime", "now"},
+    {"60m", "Last 60 minutes", "last 60 min"},
     {"24h", "Last 24 hours", "last 24h"},
     {"7d", "Last 7 days", "last 7 days"},
     {"30d", "Last 30 days", "last 30 days"},
@@ -92,6 +94,24 @@ defmodule PlausiblePlus.SitePeriod do
     end)
   end
 
+  def site_stats(sites, period) when period in ["realtime", "60m"] do
+    stats = PlausiblePlus.Realtime.per_site(sites, period)
+
+    Map.new(sites, fn site ->
+      st = Map.get(stats, site.id, empty())
+
+      card = %{
+        intervals: st.intervals,
+        visitors: st.visitors,
+        change:
+          if(period == "realtime", do: nil, else: card_change(st.visitors, st.prev_visitors))
+      }
+
+      extra = period |> decoration(card) |> Map.put(:timezone, site.timezone)
+      {site.domain, Map.merge(card, extra)}
+    end)
+  end
+
   def site_stats(sites, period) do
     stats = per_site(sites, period)
 
@@ -117,6 +137,11 @@ defmodule PlausiblePlus.SitePeriod do
     |> Map.new(fn {domain, %{visitors: v}} -> {domain, v || 0} end)
   end
 
+  def visitors(sites, period) when period in ["realtime", "60m"] do
+    stats = PlausiblePlus.Realtime.per_site(sites, period)
+    Map.new(sites, fn site -> {site.domain, get_in(stats, [site.id, :visitors]) || 0} end)
+  end
+
   def visitors(sites, period) do
     stats = per_site(sites, period)
     Map.new(sites, fn site -> {site.domain, stats[site.id].visitors} end)
@@ -128,7 +153,11 @@ defmodule PlausiblePlus.SitePeriod do
   equals the combined unique visitors.
   """
   def combined_overview(sites, period) do
-    stats = sites |> per_site(period) |> Map.values()
+    stats =
+      if period in ["realtime", "60m"],
+        do: sites |> PlausiblePlus.Realtime.per_site(period) |> Map.values(),
+        else: sites |> per_site(period) |> Map.values()
+
     sum = fn key -> stats |> Enum.map(&Map.get(&1, key, 0)) |> Enum.sum() end
 
     current = %{visitors: sum.(:visitors), visits: sum.(:visits), pageviews: sum.(:pageviews)}
@@ -140,7 +169,7 @@ defmodule PlausiblePlus.SitePeriod do
     }
 
     intervals = combine_intervals(stats)
-    change = fn c, p -> if period == "all", do: nil, else: pct(c, p) end
+    change = fn c, p -> if period in ["all", "realtime"], do: nil, else: pct(c, p) end
 
     %{
       intervals: intervals,
@@ -184,6 +213,7 @@ defmodule PlausiblePlus.SitePeriod do
     %{period_label: short_label(period), tick: tick(stats.intervals), unit: unit(period)}
   end
 
+  def unit(period) when period in ["realtime", "60m"], do: :minute
   def unit("24h"), do: :hour
   def unit(period) when period in ["12mo", "all"], do: :month
   def unit(_), do: :day
@@ -353,7 +383,7 @@ defmodule PlausiblePlus.SitePeriod do
     |> Enum.map(fn list -> List.duplicate(%{visitors: 0}, len - length(list)) ++ list end)
     |> Enum.zip_with(fn points ->
       %{
-        interval: points |> Enum.map(&Map.get(&1, :interval)) |> Enum.find(&match?(%Date{}, &1)),
+        interval: points |> Enum.map(&Map.get(&1, :interval)) |> Enum.find(&(not is_nil(&1))),
         visitors: points |> Enum.map(& &1.visitors) |> Enum.sum()
       }
     end)
@@ -371,6 +401,8 @@ defmodule PlausiblePlus.SitePeriod do
   defp pct(current, previous), do: round((current - previous) / previous * 100)
 
   # same rule as Plausible's own 24h cards
+  defp card_change(0, 0), do: 0
+
   defp card_change(current, previous) do
     Plausible.Stats.Compare.percent_change(if(previous == 0, do: nil, else: previous), current) ||
       100
