@@ -21,6 +21,8 @@
     <meta name="robots" content={@conn.private.robots} />
 
     <PlausibleWeb.Components.Layout.favicon conn={@conn} />
+    <%!-- Plausible Plus: installable as an app --%>
+    <PlausibleWeb.Plus.Components.Pwa.head_tags embedded={!!assigns[:embedded]} />
 
     <title>
       {assigns[:title] ||

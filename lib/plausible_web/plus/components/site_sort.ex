@@ -17,12 +17,12 @@ defmodule PlausibleWeb.Plus.Components.SiteSort do
       assign(assigns, options: SitePeriod.options(), label: SitePeriod.label(assigns.period))
 
     ~H"""
-    <PrimaDropdown.dropdown id="plus-period-dropdown">
+    <PrimaDropdown.dropdown id="plus-period-dropdown" class="flex-1 min-w-0 lg:flex-none">
       <PrimaDropdown.dropdown_trigger
         as={&button/1}
         theme="secondary"
         mt?={false}
-        class="min-w-40 justify-between"
+        class="w-full lg:w-auto lg:min-w-40 justify-between"
         data-test-id="plus-period-trigger"
       >
         {@label}
@@ -58,7 +58,7 @@ defmodule PlausibleWeb.Plus.Components.SiteSort do
       phx-value-period="realtime"
       title="Show realtime numbers"
       data-test-id="plus-current-visitors"
-      class="hidden sm:flex items-center gap-x-2 pl-2 text-sm font-bold text-gray-700 dark:text-gray-300 whitespace-nowrap hover:text-gray-900 dark:hover:text-gray-100"
+      class="flex items-center gap-x-2 lg:pl-2 text-sm font-bold text-gray-700 dark:text-gray-300 whitespace-nowrap hover:text-gray-900 dark:hover:text-gray-100"
     >
       <span class="relative flex size-2">
         <span class="motion-safe:animate-ping absolute inline-flex size-full rounded-full bg-green-400 opacity-75">
@@ -76,12 +76,12 @@ defmodule PlausibleWeb.Plus.Components.SiteSort do
     assigns = assign(assigns, options: SiteSort.options(), label: SiteSort.label(assigns.sort))
 
     ~H"""
-    <PrimaDropdown.dropdown id="plus-sort-dropdown">
+    <PrimaDropdown.dropdown id="plus-sort-dropdown" class="flex-1 min-w-0 lg:flex-none">
       <PrimaDropdown.dropdown_trigger
         as={&button/1}
         theme="secondary"
         mt?={false}
-        class="min-w-40 justify-between"
+        class="w-full lg:w-auto lg:min-w-40 justify-between"
         data-test-id="plus-sort-trigger"
       >
         {@label}

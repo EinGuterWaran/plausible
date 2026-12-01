@@ -5,10 +5,11 @@ defmodule PlausibleWeb.Components.Layout do
 
   def favicon(assigns) do
     ~H"""
+    <%!-- Plausible Plus: app icon without the "CE" badge for the home screen --%>
     <link
       rel="apple-touch-icon"
       sizes="180x180"
-      href={PlausibleWeb.Router.Helpers.static_path(@conn, logo_path("apple-touch-icon.png"))}
+      href={PlausibleWeb.Router.Helpers.static_path(@conn, "/images/plus/apple-touch-icon.png")}
     />
     <link
       rel="icon"

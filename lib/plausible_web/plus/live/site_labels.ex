@@ -105,7 +105,8 @@ defmodule PlausibleWeb.Plus.Live.SiteLabels do
   def render(assigns) do
     ~H"""
     <div id="plus-site-labels" class={if @team, do: "pt-4", else: "hidden"}>
-      <div class="flex flex-wrap items-center gap-2">
+      <%!-- one scrollable row on phones, wrapping on larger screens --%>
+      <div class="flex items-center gap-2 overflow-x-auto sm:overflow-visible sm:flex-wrap -mx-4 px-4 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <%= if @labels != [] do %>
           <.chip label="All" count={length(@sites)} active={is_nil(@selected)} id="" myself={@myself} />
           <.chip
@@ -123,7 +124,7 @@ defmodule PlausibleWeb.Plus.Live.SiteLabels do
           phx-target={@myself}
           class={[
             @labels == [] && "-ml-3",
-            "inline-flex items-center gap-x-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+            "inline-flex shrink-0 whitespace-nowrap items-center gap-x-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
           ]}
         >
           <Heroicons.tag class="size-4" />
@@ -269,7 +270,7 @@ defmodule PlausibleWeb.Plus.Live.SiteLabels do
       phx-value-id={@id}
       phx-target={@myself}
       class={[
-        "inline-flex items-center gap-x-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors",
+        "inline-flex shrink-0 whitespace-nowrap items-center gap-x-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors",
         if(@active,
           do: "bg-indigo-600 text-white",
           else:

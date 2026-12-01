@@ -133,13 +133,18 @@ defmodule PlausibleWeb.Live.Sites do
 
       <div
         :if={not @is_empty_state?}
-        class="relative z-10 pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-y-2"
+        class="relative z-10 pt-4 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2"
       >
-        <div class="flex items-center gap-2">
-          <.search_form filter_text={@filter_text} uri={@uri} />
+        <%!-- Plausible Plus: on phones the search gets its own row, the dropdowns share the next --%>
+        <div class="contents lg:flex lg:items-center lg:gap-2">
+          <div class="w-full lg:w-64 [&_#filter-text]:max-w-none">
+            <.search_form filter_text={@filter_text} uri={@uri} />
+          </div>
           <%!-- Plausible Plus: sort the sites list --%>
-          <PlausibleWeb.Plus.Components.SiteSort.period_dropdown period={@plus_period} />
-          <PlausibleWeb.Plus.Components.SiteSort.dropdown sort={@plus_sort} />
+          <div class="flex items-center gap-2 w-full lg:w-auto">
+            <PlausibleWeb.Plus.Components.SiteSort.period_dropdown period={@plus_period} />
+            <PlausibleWeb.Plus.Components.SiteSort.dropdown sort={@plus_sort} />
+          </div>
           <PlausibleWeb.Plus.Components.SiteSort.current_visitors count={@plus_current_visitors} />
         </div>
         <PrimaDropdown.dropdown

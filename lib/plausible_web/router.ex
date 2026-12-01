@@ -507,6 +507,12 @@ defmodule PlausibleWeb.Router do
     post "/share/:slug/authenticate", StatsController, :authenticate_shared_link
   end
 
+  # Plausible Plus: installable app (manifest and service worker)
+  scope "/", PlausibleWeb.Plus do
+    get "/manifest.webmanifest", PwaController, :manifest
+    get "/sw.js", PwaController, :service_worker
+  end
+
   # Plausible Plus: new teams and profile pictures
   scope "/plus", PlausibleWeb.Plus do
     pipe_through [:browser, :csrf, PlausibleWeb.RequireAccountPlug]
