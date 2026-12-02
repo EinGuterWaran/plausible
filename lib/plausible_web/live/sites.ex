@@ -902,7 +902,9 @@ defmodule PlausibleWeb.Live.Sites do
   end
 
   def favicon(assigns) do
-    src = "/favicon/sources/#{assigns.domain}"
+    # Plausible Plus: ?v=2 skips placeholders that browsers cached for 30 days
+    # before sites got their own icons as a fallback (PlausiblePlus.SiteIcon)
+    src = "/favicon/sources/#{assigns.domain}?v=2"
     assigns = assign(assigns, :src, src)
 
     ~H"""

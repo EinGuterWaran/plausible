@@ -23,6 +23,7 @@ This is Plausible Community Edition with a few extra features. Branch `plus` = l
 | **Create a team** | "Create new team" with a plus right below the teams in the account menu (like Plausible Cloud), from anywhere, creates a new empty team (like newer Plausible versions) |
 | **Site access** | Team settings → Site access: one matrix of sites and people. Give guests Viewer/Editor per site, limit team members to specific sites, invite people for selected sites |
 | **Profile picture** | Account settings → Preferences: upload your own picture instead of Gravatar |
+| **Site icons** | When DuckDuckGo has no favicon for one of your sites, Plausible reads it from the site itself (`<link rel="icon">` incl. SVG/PNG/JPG, Apple touch icon, then `/favicon.ico`). Only for sites in this instance. Sites without any icon get the placeholder for a day instead of 30 days |
 | **Sites API** | `/api/v1/sites` (same paths as Plausible's Sites API) |
 | **Claude (MCP)** | `/api/plus/mcp` lets Claude read and analyse your stats |
 

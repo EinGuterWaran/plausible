@@ -113,7 +113,7 @@ defmodule PlausibleWeb.Favicon do
             |> halt()
 
           _ ->
-            send_placeholder(conn)
+            send_site_icon_or_placeholder(conn, domain)
         end
 
       _ ->
@@ -121,10 +121,31 @@ defmodule PlausibleWeb.Favicon do
     end
   end
 
-  defp send_placeholder(conn) do
+  # Plausible Plus: when DuckDuckGo has no icon, read it from the site itself
+  # (only for sites in this instance, see PlausiblePlus.SiteIcon). A site without
+  # any icon gets the placeholder for one day only, so a newly added icon shows up.
+  defp send_site_icon_or_placeholder(conn, domain) do
+    case PlausiblePlus.SiteIcon.fetch(domain) do
+      {:ok, %{body: body, content_type: content_type}} ->
+        conn
+        |> put_resp_content_type(content_type, nil)
+        |> put_resp_header("cache-control", "public, max-age=86400")
+        |> prevent_javascript_execution()
+        |> send_resp(200, body)
+        |> halt()
+
+      :error ->
+        send_placeholder(conn, 86_400)
+
+      :not_a_site ->
+        send_placeholder(conn)
+    end
+  end
+
+  defp send_placeholder(conn, max_age \\ 2_592_000) do
     conn
     |> put_resp_content_type("image/svg+xml")
-    |> put_resp_header("cache-control", "public, max-age=2592000")
+    |> put_resp_header("cache-control", "public, max-age=#{max_age}")
     |> send_resp(200, @placeholder_icon)
     |> halt
   end
