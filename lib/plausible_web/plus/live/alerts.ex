@@ -63,13 +63,13 @@ defmodule PlausibleWeb.Plus.Live.Alerts do
   @kind_texts [
     tracking_stopped:
       {"Tracking stopped",
-       "A site that usually gets pageviews has had none for 3 hours. You also get a message when it is back."},
+       "A site has had no pageviews for clearly longer than its longest quiet stretch of the past week (at least 4 hours). You also get a message when it is back."},
     traffic_spike:
       {"Traffic spike",
        "The last hour had at least 3 times the usual visitors (and at least 30), with the top source."},
     traffic_drop:
       {"Traffic drop",
-       "The last 24 hours had at most half the usual visitors. Only for sites with at least 50 visitors a day."}
+       "The last 24 hours had at most half the usual visitors. One message per drop, only for sites with at least 50 visitors a day."}
   ]
 
   def render(assigns) do

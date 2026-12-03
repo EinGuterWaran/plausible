@@ -3,14 +3,15 @@ defmodule PlausiblePlus.Alerts do
   Plausible Plus: Slack alerts per team, checked every hour by
   `PlausiblePlus.Workers.SlackAlerts`.
 
-    * tracking stopped: no pageviews for 3 hours on a site that usually
-      gets some in that time of day (and a message when it is back)
+    * tracking stopped: no pageviews for clearly longer than the longest
+      quiet stretch of the past week (and a message when it is back)
     * traffic spike: the last hour had at least 3x the usual visitors
-    * traffic drop: the last 24 hours had at most half the usual visitors
+    * traffic drop: the last 24 hours had at most half the usual visitors,
+      once per drop (no repeat until traffic has recovered)
 
-  "Usual" is the average of the same time window on the 7 days before.
-  Small sites are skipped (see the thresholds below), so a quiet night does
-  not trigger anything.
+  "Usual" is the median of the same time window on the 7 days before, so one
+  unusual day (a launch, one person clicking through 40 pages) does not set
+  the bar. A site needs 7 full days of its own tracking data before any alert.
   """
 
   import Ecto.Query
@@ -21,14 +22,19 @@ defmodule PlausiblePlus.Alerts do
   @kinds ~w(tracking_stopped traffic_drop traffic_spike)a
 
   # thresholds
-  @stopped_hours 3
-  @stopped_min_expected 6
+  @history_days 7
+  # tracking stopped: quiet for at least 4 hours and 1.5x the longest quiet
+  # stretch of the past week; sites that are often quiet for a whole day are skipped
+  @stopped_min_hours 4
+  @stopped_margin 1.5
+  @stopped_max_usual_quiet 24
   @spike_min_visitors 30
   @spike_factor 3
+  @spike_repeat_hours 12
   @drop_min_usual 50
   @drop_factor 0.5
-  @spike_repeat_hours 12
-  @drop_repeat_hours 24
+  # a drop counts as over once the last 24 hours are back at 80% of usual
+  @drop_recovered 0.8
 
   # ---------- settings ----------
 
@@ -150,16 +156,22 @@ defmodule PlausiblePlus.Alerts do
         findings(site, Map.get(hourly, site.id, %{}), Map.get(daily, site.id, %{}), state, now)
       end)
       |> Enum.filter(fn {kind, _site, _text, _active?} -> settings[base_kind(kind)] end)
-      |> Enum.count(fn {kind, site, text, active?} ->
-        case post(url, text) do
-          :ok ->
-            save_state(site.id, base_kind(kind), active?, now)
-            true
+      |> Enum.count(fn
+        # state change without a message (e.g. a traffic drop that is over)
+        {kind, site, nil, active?} ->
+          save_state(site.id, base_kind(kind), active?, now)
+          false
 
-          {:error, reason} ->
-            Logger.warning("[Plausible Plus] Slack alert failed: #{inspect(reason)}")
-            false
-        end
+        {kind, site, text, active?} ->
+          case post(url, text) do
+            :ok ->
+              save_state(site.id, base_kind(kind), active?, now)
+              true
+
+            {:error, reason} ->
+              Logger.warning("[Plausible Plus] Slack alert failed: #{inspect(reason)}")
+              false
+          end
       end)
     end
   rescue
@@ -169,6 +181,7 @@ defmodule PlausiblePlus.Alerts do
   end
 
   defp base_kind(:tracking_back), do: :tracking_stopped
+  defp base_kind(:traffic_drop_over), do: :traffic_drop
   defp base_kind(kind), do: kind
 
   # hours_ago 0 = the current (unfinished) hour
@@ -252,31 +265,27 @@ defmodule PlausiblePlus.Alerts do
   end
 
   @doc false
-  # [{kind, site, slack_text, active?}]
+  # [{kind, site, slack_text | nil, active?}]
   def findings(site, hourly, daily, state, now) do
-    case history_days(site, now) do
-      [] ->
-        []
+    full_history? = length(history_days(site, now)) == @history_days
 
-      days ->
-        [
-          stopped(site, hourly, state, days),
-          spike(site, hourly, state, now, days),
-          drop(site, daily, state, now, days)
-        ]
-        |> Enum.reject(&is_nil/1)
-    end
+    [
+      stopped(site, hourly, state, full_history?),
+      full_history? && spike(site, hourly, state, now),
+      drop(site, daily, state, full_history?)
+    ]
+    |> Enum.filter(&is_tuple/1)
   end
 
   # the days before that are fully covered by this site's own tracking data
-  # (imported data has no hours), so "usual" is not watered down for new sites
+  # (imported data has no hours), so new sites are not judged on a day or two
   defp history_days(site, now) do
     case Map.get(site, :native_stats_start_at) do
       nil ->
-        Enum.to_list(1..7)
+        []
 
       start ->
-        Enum.filter(1..7, fn day ->
+        Enum.filter(1..@history_days, fn day ->
           NaiveDateTime.compare(NaiveDateTime.add(now, -(day + 1) * 24, :hour), start) != :lt
         end)
     end
@@ -285,39 +294,65 @@ defmodule PlausiblePlus.Alerts do
   defp pageviews(hourly, hour), do: get_in(hourly, [hour, :pageviews]) || 0
   defp visitors(hourly, hour), do: get_in(hourly, [hour, :visitors]) || 0
 
-  # the same hours on each of the days before
-  defp usual(days, fun) do
-    (Enum.map(days, fun) |> Enum.sum()) / length(days)
+  @doc false
+  def median(values) do
+    sorted = Enum.sort(values)
+    n = length(sorted)
+
+    if rem(n, 2) == 1,
+      do: Enum.at(sorted, div(n, 2)),
+      else: (Enum.at(sorted, div(n, 2) - 1) + Enum.at(sorted, div(n, 2))) / 2
   end
 
-  defp stopped(site, hourly, state, days) do
-    window = 0..@stopped_hours
-    recent = Enum.sum(Enum.map(window, &pageviews(hourly, &1)))
+  # the same window on each of the 7 days before
+  defp usual(fun), do: median(Enum.map(1..@history_days, fun))
 
-    expected =
-      usual(days, fn day -> Enum.sum(Enum.map(window, &pageviews(hourly, &1 + day * 24))) end)
+  @doc false
+  # full hours without a pageview, counting back from now (0 if the current hour has one)
+  def quiet_hours(hourly) do
+    Enum.find(0..(@history_days * 24), @history_days * 24 + 1, &(pageviews(hourly, &1) > 0))
+    |> Kernel.-(1)
+    |> max(0)
+  end
 
+  @doc false
+  # the longest run of hours without a pageview in the 7 days before the last 24 hours
+  def longest_quiet(hourly) do
+    {longest, _run} =
+      Enum.reduce(24..(24 * (@history_days + 1) - 1), {0, 0}, fn hour, {longest, run} ->
+        run = if pageviews(hourly, hour) > 0, do: 0, else: run + 1
+        {max(longest, run), run}
+      end)
+
+    longest
+  end
+
+  defp stopped(site, hourly, state, full_history?) do
+    quiet = quiet_hours(hourly)
+    usual_quiet = longest_quiet(hourly)
+    threshold = max(@stopped_min_hours, ceil(usual_quiet * @stopped_margin))
     active? = get_in(state, [{site.id, :tracking_stopped}, :active]) == true
 
     cond do
-      not active? and recent == 0 and expected >= @stopped_min_expected ->
-        {:tracking_stopped, site,
-         ":rotating_light: *#{site.domain}* has had no pageviews for #{@stopped_hours} hours. It usually gets about #{round(expected)} in that time. Please check that the tracking script is still on the site. #{link(site, "Open dashboard")}",
-         true}
-
       active? and pageviews(hourly, 0) + pageviews(hourly, 1) > 0 ->
         {:tracking_back, site,
          ":white_check_mark: *#{site.domain}* is tracking again (#{pageviews(hourly, 0) + pageviews(hourly, 1)} pageviews since the last check).",
          false}
+
+      not active? and full_history? and usual_quiet <= @stopped_max_usual_quiet and
+          quiet >= threshold ->
+        {:tracking_stopped, site,
+         ":rotating_light: *#{site.domain}* has had no pageviews for #{quiet} hours. In the past week it was never quiet for longer than #{usual_quiet} hours. Please check that the tracking script is still on the site. #{link(site, "Open dashboard")}",
+         true}
 
       true ->
         nil
     end
   end
 
-  defp spike(site, hourly, state, now, days) do
+  defp spike(site, hourly, state, now) do
     current = visitors(hourly, 1)
-    expected = usual(days, fn day -> visitors(hourly, 1 + day * 24) end)
+    expected = usual(fn day -> visitors(hourly, 1 + day * 24) end)
 
     if current >= @spike_min_visitors and current >= @spike_factor * max(expected, 1) and
          not recently_sent?(state, site, :traffic_spike, now, @spike_repeat_hours) do
@@ -327,17 +362,28 @@ defmodule PlausiblePlus.Alerts do
     end
   end
 
-  defp drop(site, daily, state, now, days) do
+  defp drop(site, daily, state, full_history?) do
     current = Map.get(daily, 0, 0)
-    expected = usual(days, fn day -> Map.get(daily, day, 0) end)
+    expected = usual(fn day -> Map.get(daily, day, 0) end)
+    active? = get_in(state, [{site.id, :traffic_drop}, :active]) == true
 
-    if expected >= @drop_min_usual and current <= @drop_factor * expected and
-         not recently_sent?(state, site, :traffic_drop, now, @drop_repeat_hours) do
-      pct = round((1 - current / expected) * 100)
+    cond do
+      # one message per drop: it is over once traffic is back near usual
+      # (or the lower level has become the new usual)
+      active? ->
+        if not full_history? or expected < @drop_min_usual or
+             current >= @drop_recovered * expected,
+           do: {:traffic_drop_over, site, nil, false}
 
-      {:traffic_drop, site,
-       ":chart_with_downwards_trend: Traffic drop on *#{site.domain}*: #{current} visitors in the last 24 hours, usually about #{round(expected)} (#{pct}% fewer). #{link(site, "Open dashboard")}",
-       true}
+      full_history? and expected >= @drop_min_usual and current <= @drop_factor * expected ->
+        pct = round((1 - current / expected) * 100)
+
+        {:traffic_drop, site,
+         ":chart_with_downwards_trend: Traffic drop on *#{site.domain}*: #{current} visitors in the last 24 hours, usually about #{round(expected)} (#{pct}% fewer). #{link(site, "Open dashboard")}",
+         true}
+
+      true ->
+        nil
     end
   end
 
