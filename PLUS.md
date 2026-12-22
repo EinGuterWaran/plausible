@@ -25,6 +25,8 @@ This is Plausible Community Edition with a few extra features. Branch `plus` = l
 | **Profile picture** | Account settings → Preferences: upload your own picture instead of Gravatar |
 | **Site icons** | When DuckDuckGo has no favicon for one of your sites, Plausible reads it from the site itself (`<link rel="icon">` incl. SVG/PNG/JPG, Apple touch icon, then `/favicon.ico`). Only for sites in this instance. Sites without any icon get the placeholder for a day instead of 30 days |
 | **Sites API** | `/api/v1/sites` (same paths as Plausible's Sites API) |
+| **Hour and minute drill-down** | Click a bar in the day graph to open that hour (graph in minutes, `period=hour&date=YYYY-MM-DD&hour=H` in the URL). The whole dashboard, all filters and the visitor log follow the hour. "Back to the whole day" returns. No comparison in this view |
+| **Visitor log and journey** | Card below the Behaviours section: the sessions of the selected period, newest first, with country, source, browser, device, entry/exit page, events and duration. Respects all dashboard filters. A click opens the journey: every pageview and custom event of the session in order, with the time between them. Only for signed in team members: hidden on public dashboards, shared links, embeds and "All sites". Visitor IDs are the daily rotating Plausible user ids (last 4 hex digits), no new cookies or identifiers. Endpoints `/api/stats/:domain/plus-visitors` and `/api/stats/:domain/plus-sessions/:id` |
 | **Claude (MCP)** | `/api/plus/mcp` lets Claude read and analyse your stats |
 
 ### Funnels

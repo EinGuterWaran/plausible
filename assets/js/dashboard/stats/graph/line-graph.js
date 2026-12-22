@@ -256,7 +256,21 @@ class LineGraph extends React.Component {
       this.props.graphData.labels[element.index] ||
       this.props.graphData.comparison_labels[element.index]
 
-    if (this.props.graphData.interval === 'month') {
+    if (
+      this.props.graphData.interval === 'hour' &&
+      this.props.query.period === 'day' &&
+      typeof date === 'string'
+    ) {
+      // Plausible Plus: drill down from a day into a single hour
+      this.props.navigate({
+        search: (searchRecord) => ({
+          ...searchRecord,
+          period: 'hour',
+          date: date.slice(0, 10),
+          hour: Number(date.slice(11, 13))
+        })
+      })
+    } else if (this.props.graphData.interval === 'month') {
       this.props.navigate({
         search: (searchRecord) => ({ ...searchRecord, period: 'month', date })
       })
@@ -270,7 +284,9 @@ class LineGraph extends React.Component {
   render() {
     const { graphData } = this.props
     const canvasClass = classNames('mt-4 select-none', {
-      'cursor-pointer': !['minute', 'hour'].includes(graphData?.interval)
+      'cursor-pointer':
+        !['minute', 'hour'].includes(graphData?.interval) ||
+        (graphData?.interval === 'hour' && this.props.query.period === 'day')
     })
 
     return (

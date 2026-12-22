@@ -46,6 +46,7 @@ defmodule Plausible.Stats.IntervalTest do
       assert valid_by_period(site: site) == %{
                "realtime" => ["minute"],
                "day" => ["minute", "hour"],
+               "hour" => ["minute"],
                "month" => ["day", "week"],
                "7d" => ["hour", "day"],
                "28d" => ["day", "week"],
@@ -65,6 +66,7 @@ defmodule Plausible.Stats.IntervalTest do
       assert valid_by_period(site: site) == %{
                "realtime" => ["minute"],
                "day" => ["minute", "hour"],
+               "hour" => ["minute"],
                "month" => ["day", "week"],
                "7d" => ["hour", "day"],
                "28d" => ["day", "week"],
@@ -85,6 +87,7 @@ defmodule Plausible.Stats.IntervalTest do
       assert valid_by_period(site: site, from: ago_13m, to: Date.utc_today()) == %{
                "realtime" => ["minute"],
                "day" => ["minute", "hour"],
+               "hour" => ["minute"],
                "month" => ["day", "week"],
                "7d" => ["hour", "day"],
                "28d" => ["day", "week"],

@@ -55,6 +55,7 @@ export default function QueryContextProvider({
     comparison,
     date,
     filters: rawFilters,
+    hour,
     from,
     labels,
     match_day_of_week,
@@ -95,6 +96,14 @@ export default function QueryContextProvider({
         typeof date === 'string' && date.length
           ? dayjs.utc(date)
           : nowForSite(site),
+      hour:
+        timeQuery.period === QueryPeriod.hour &&
+        typeof hour === 'number' &&
+        Number.isInteger(hour) &&
+        hour >= 0 &&
+        hour <= 23
+          ? hour
+          : defaultValues.hour,
       from:
         typeof from === 'string' && from.length
           ? dayjs.utc(from)
@@ -120,6 +129,7 @@ export default function QueryContextProvider({
     comparison,
     date,
     rawFilters,
+    hour,
     from,
     labels,
     match_day_of_week,

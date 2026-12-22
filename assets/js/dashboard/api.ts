@@ -43,6 +43,13 @@ export function queryToSearchParams(
   if (query.date) {
     queryObj.date = formatISO(query.date)
   }
+  if (
+    query.period === 'hour' &&
+    query.hour !== null &&
+    query.hour !== undefined
+  ) {
+    queryObj.hour = String(query.hour)
+  }
   if (query.from) {
     queryObj.from = formatISO(query.from)
   }

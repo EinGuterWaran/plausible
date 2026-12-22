@@ -117,6 +117,25 @@ defmodule Plausible.Stats.Legacy.QueryBuilder do
     struct!(query, input_date_range: :day, utc_time_range: datetime_range)
   end
 
+  # Plausible Plus: a single hour of a day, `period=hour&date=2026-12-22&hour=14`
+  defp put_input_date_range(query, site, %{"period" => "hour", "hour" => hour} = params) do
+    date = parse_single_date(query, params)
+    hour = parse_hour(hour)
+
+    first =
+      case DateTime.new(date, Time.new!(hour, 0, 0), site.timezone) do
+        {:ok, datetime} -> datetime
+        {:gap, _just_before, just_after} -> just_after
+        {:ambiguous, first_datetime, _second_datetime} -> first_datetime
+      end
+
+    last = DateTime.shift(first, minute: 59, second: 59)
+
+    datetime_range = DateTimeRange.new!(first, last) |> DateTimeRange.to_timezone("Etc/UTC")
+
+    struct!(query, input_date_range: :hour, utc_time_range: datetime_range)
+  end
+
   defp put_input_date_range(query, site, %{"period" => period} = params)
        when period in ["7d", "28d", "30d", "91d"] do
     {days, "d"} = Integer.parse(period)
@@ -230,6 +249,13 @@ defmodule Plausible.Stats.Legacy.QueryBuilder do
     put_input_date_range(query, site, Map.merge(params, %{"period" => "30d"}))
   end
 
+  defp parse_hour(hour) do
+    case Integer.parse(to_string(hour)) do
+      {int, ""} when int in 0..23 -> int
+      _ -> 0
+    end
+  end
+
   defp put_timezone(query, site) do
     struct!(query, timezone: site.timezone)
   end
@@ -335,7 +361,7 @@ defmodule Plausible.Stats.Legacy.QueryBuilder do
     end
   end
 
-  defp parse_include_compare(%{"period" => period}) when period in ~w(realtime all),
+  defp parse_include_compare(%{"period" => period}) when period in ~w(realtime all hour),
     do: nil
 
   defp parse_include_compare(%{"comparison" => "previous_period"}), do: :previous_period
