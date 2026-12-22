@@ -28,6 +28,8 @@ import { getDomainScopedStorageKey, getItem, setItem } from './util/storage'
 export enum QueryPeriod {
   'realtime' = 'realtime',
   'day' = 'day',
+  // Plausible Plus: one hour of a day (`period=hour&date=...&hour=14`)
+  'hour' = 'hour',
   'month' = 'month',
   '7d' = '7d',
   '28d' = '28d',
@@ -66,7 +68,11 @@ export const COMPARISON_MATCH_MODE_LABELS = {
 
 export const DEFAULT_COMPARISON_MODE = ComparisonMode.previous_period
 
-const COMPARISON_DISABLED_PERIODS = [QueryPeriod.realtime, QueryPeriod.all]
+const COMPARISON_DISABLED_PERIODS = [
+  QueryPeriod.realtime,
+  QueryPeriod.all,
+  QueryPeriod.hour
+]
 
 export const isComparisonForbidden = ({
   period,
@@ -506,7 +512,9 @@ export function useSaveTimePreferencesToStorage({
   useEffect(() => {
     if (
       isValidPeriod(period) &&
-      ![QueryPeriod.custom, QueryPeriod.realtime].includes(period)
+      ![QueryPeriod.custom, QueryPeriod.realtime, QueryPeriod.hour].includes(
+        period
+      )
     ) {
       storePeriod(site.domain, period)
     }
@@ -604,6 +612,11 @@ export function getCurrentPeriodDisplayName({
       return 'Today'
     }
     return formatDay(query.date)
+  }
+  if (query.period === 'hour') {
+    const hour = query.hour ?? 0
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${isToday(site, query.date) ? 'Today' : formatDay(query.date)}, ${pad(hour)}:00 to ${pad(hour)}:59`
   }
   if (query.period === '7d') {
     return 'Last 7 days'

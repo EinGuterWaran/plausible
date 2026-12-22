@@ -261,6 +261,8 @@ defmodule PlausibleWeb.Router do
         scope "/", alias: false do
           get "/:domain/funnels/:id", PlausibleWeb.Plus.FunnelController, :stats
           get "/:domain/plus-revenue", PlausibleWeb.Plus.FunnelController, :revenue
+          get "/:domain/plus-visitors", PlausibleWeb.Plus.VisitorController, :index
+          get "/:domain/plus-sessions/:session_id", PlausibleWeb.Plus.VisitorController, :journey
         end
       end
 

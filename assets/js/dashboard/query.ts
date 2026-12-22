@@ -36,6 +36,8 @@ export type DashboardQuery = {
   comparison: ComparisonMode | null
   match_day_of_week: boolean
   date: Dayjs | null
+  /** Plausible Plus: hour of the day (0-23), only set when period is `hour` */
+  hour: number | null
   from: Dayjs | null
   to: Dayjs | null
   compare_from: Dayjs | null
@@ -57,6 +59,7 @@ export const queryDefaultValue: DashboardQuery = {
   comparison: null,
   match_day_of_week: true,
   date: null,
+  hour: null,
   from: null,
   to: null,
   compare_from: null,

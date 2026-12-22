@@ -11,6 +11,8 @@ import FadeIn from '../../fade-in'
 import * as url from '../../util/url'
 import { isComparisonEnabled } from '../../query-time-periods'
 import LineGraphWithRouter from './line-graph'
+// Plausible Plus: link from a single hour back to its day
+import { HourBackLink } from '../../plus/visitor-log'
 import { useQueryContext } from '../../query-context'
 import { useSiteContext } from '../../site-context'
 // Plausible Plus: annotations in the graph
@@ -23,7 +25,11 @@ import {
 function fetchTopStats(site, query) {
   const q = { ...query }
 
-  if (!isComparisonEnabled(q.comparison) && query.period !== 'realtime') {
+  if (
+    !isComparisonEnabled(q.comparison) &&
+    query.period !== 'realtime' &&
+    query.period !== 'hour'
+  ) {
     q.comparison = 'previous_period'
   }
 
@@ -201,6 +207,9 @@ export default function VisitorGraph({ updateImportedDataInView }) {
         </div>
         <div className="relative px-2">
           {graphRefreshing && renderLoader()}
+          <div className="absolute left-4 -top-8 py-1">
+            <HourBackLink />
+          </div>
           <div className="absolute right-4 -top-8 py-1 flex items-center gap-x-4">
             <NoticesIcon
               notices={[

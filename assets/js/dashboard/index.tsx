@@ -7,6 +7,8 @@ import Locations from './stats/locations'
 import Devices from './stats/devices'
 import { TopBar } from './nav-menu/top-bar'
 import Behaviours from './stats/behaviours'
+// Plausible Plus: visitor log with session journey
+import VisitorLog from './plus/visitor-log'
 import { useQueryContext } from './query-context'
 import { useSiteContext } from './site-context'
 import { isRealTimeDashboard } from './util/filters'
@@ -22,6 +24,14 @@ function DashboardStats({
 }) {
   const navigate = useAppNavigate()
   const site = useSiteContext()
+  const { query } = useQueryContext()
+  // The visitor log lists individual sessions: only for signed in team members, never on
+  // public dashboards, shared links, embeds or the combined "All sites" dashboard.
+  const showVisitorLog =
+    !site.embedded &&
+    !site.shared &&
+    !site.isConsolidatedView &&
+    query.period !== 'realtime'
 
   // Handler for navigation events delegated from LiveView dashboard.
   // Necessary to emulate navigation events in LiveView with pushState
@@ -82,6 +92,7 @@ function DashboardStats({
       </div>
 
       <Behaviours importedDataInView={importedDataInView} />
+      {showVisitorLog && <VisitorLog />}
     </>
   )
 }
