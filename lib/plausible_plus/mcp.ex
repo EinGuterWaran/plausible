@@ -78,7 +78,7 @@ defmodule PlausiblePlus.Mcp do
         "list_changes",
         "What was shipped (GitHub commits per day, only sites with a connected repository) and what happened afterwards: " <>
           "visitors, bounce rate and conversion rate of the site and visitors of the changed pages, before vs. after. " <>
-          "Verdicts: up, down and new are clear effects; flat = no clear change; with_site = the page only moved with the whole site; " <>
+          "Verdicts: up, down and new are clear effects; flat = no clear change; with_site = the page only moved with the whole site; trend = the number was already moving this way before the change; " <>
           "shared = another change within a week explains it better (see shared_with); early and too_early = fewer than 7 full days; " <>
           "low_traffic and no_history = not enough data. It is a before/after comparison, not proof of cause.",
         %{

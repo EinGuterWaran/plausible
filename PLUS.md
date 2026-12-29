@@ -38,7 +38,7 @@ This is Plausible Community Edition with a few extra features. Branch `plus` = l
 
 **What counts as a change:** all commits of a day are one change. Commits on a branch count from the day of the merge. Merges, bots, dependency updates, tests, CI, docs and formatting are left out (but listed in the details). File names are translated to pages for Next.js, SvelteKit, Astro, Nuxt and Markdown content (`PlausiblePlus.Github.Classifier`).
 
-**Effect:** up to 14 days before are compared with 7 or 14 full days after (`PlausiblePlus.Changes`): visitors, bounce rate, conversion rate and visitors of the changed pages. It is only called an effect when it is at least 15% and clearly outside the usual ups and downs (Welch's t of at least 3). A page has to move more than the rest of the site. If several changes within a week could explain the same movement of the whole site, only the strongest gets the credit. This is a before/after comparison, not proof.
+**Effect:** up to 14 days before are compared with 7 or 14 full days after (`PlausiblePlus.Changes`): visitors, bounce rate, conversion rate and visitors of the changed pages. It is only called an effect when it is at least 15% and clearly outside the usual ups and downs (Welch's t of at least 3). A page has to move more than the rest of the site. If the number was already moving that way before the change, it is shown as a trend and not credited. If several changes within a week could explain the same movement of the whole site, only the strongest gets the credit. This is a before/after comparison, not proof.
 
 Only members of the team see commits, guests of a single site do not.
 
