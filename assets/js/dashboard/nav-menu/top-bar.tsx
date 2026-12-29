@@ -8,6 +8,8 @@ import { FilterMenu } from './filter-menu'
 import { FiltersBar } from './filters-bar'
 import { QueryPeriodsPicker } from './query-periods/query-periods-picker'
 import { SegmentMenu } from './segments/segment-menu'
+// Plausible Plus: visitors on the globe
+import { GlobeButton } from '../plus/globe'
 
 interface TopBarProps {
   showCurrentVisitors: boolean
@@ -52,6 +54,7 @@ function TopBarInner({ showCurrentVisitors }: TopBarProps) {
         {showCurrentVisitors && (
           <CurrentVisitors tooltipBoundaryRef={leftActionsRef} />
         )}
+        <GlobeButton />
       </div>
       <div className="flex w-full">
         <FiltersBar

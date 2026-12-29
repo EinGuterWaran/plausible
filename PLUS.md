@@ -26,8 +26,20 @@ This is Plausible Community Edition with a few extra features. Branch `plus` = l
 | **Site icons** | When DuckDuckGo has no favicon for one of your sites, Plausible reads it from the site itself (`<link rel="icon">` incl. SVG/PNG/JPG, Apple touch icon, then `/favicon.ico`). Only for sites in this instance. Sites without any icon get the placeholder for a day instead of 30 days |
 | **Sites API** | `/api/v1/sites` (same paths as Plausible's Sites API) |
 | **Hour and minute drill-down** | Click a bar in the day graph to open that hour (graph in minutes, `period=hour&date=YYYY-MM-DD&hour=H` in the URL). The whole dashboard, all filters and the visitor log follow the hour. "Back to the whole day" returns. No comparison in this view |
-| **Visitor log and journey** | Card below the Behaviours section: the sessions of the selected period, newest first, with country, source, browser, device, entry/exit page, events and duration. Respects all dashboard filters. A click opens the journey: every pageview and custom event of the session in order, with the time between them. Only for signed in team members: hidden on public dashboards, shared links, embeds and "All sites". Visitor IDs are the daily rotating Plausible user ids (last 4 hex digits), no new cookies or identifiers. Endpoints `/api/stats/:domain/plus-visitors` and `/api/stats/:domain/plus-sessions/:id` |
+| **Visitor log and journey** | Card at the end of the dashboard: one row per visitor of the selected period, last seen first, with name and avatar, place, device, source and the path through the site including goals. Tabs: engaged (2+ pages or 30+ seconds), reached a goal (custom event goals), everyone. Respects all dashboard filters. A click opens the journey: every visit with pages, time on page, scroll depth, goals and event properties; arrow keys move through the list. Only for signed in team members: hidden on public dashboards, shared links, embeds and "All sites". Names (fitting the country, `visitor-names.ts`) and faces are made up, stable per daily rotating Plausible user id, no new cookies or identifiers. Faces: Open Peeps by Pablo Stanley (CC0), `priv/static/images/plus/visitors/`. Endpoints `/api/stats/:domain/plus-visitors` and `/api/stats/:domain/plus-visitors/:id?date=` |
+| **Globe** | Globe icon next to the current visitors (or press G), also in "All sites": who is online now, live events, day and night, and a replay of the last 24 hours. Click a visitor to open the journey. Drawn in the browser with the map Plausible already ships, no map provider. City coordinates: `priv/plausible_plus/` (GeoNames, CC BY 4.0). Same access as the visitor log |
+| **What you shipped (GitHub)** | Connect repositories in Site settings → Integrations. Commits appear as dots on the time axis of the graph and as a list with their effect, see below |
 | **Claude (MCP)** | `/api/plus/mcp` lets Claude read and analyse your stats |
+
+### What you shipped
+
+**Setup:** an owner or admin adds one read-only GitHub token per team (fine-grained, permission "Contents: read"), stored encrypted. Each site gets up to 5 repositories, the matching ones are suggested, also for all other sites of the team at once. An Oban job reads new commits every 15 minutes (last 120 days on first connect). Stored are message, author, date and the names of changed files, never code.
+
+**What counts as a change:** all commits of a day are one change. Commits on a branch count from the day of the merge. Merges, bots, dependency updates, tests, CI, docs and formatting are left out (but listed in the details). File names are translated to pages for Next.js, SvelteKit, Astro, Nuxt and Markdown content (`PlausiblePlus.Github.Classifier`).
+
+**Effect:** up to 14 days before are compared with 7 or 14 full days after (`PlausiblePlus.Changes`): visitors, bounce rate, conversion rate and visitors of the changed pages. It is only called an effect when it is at least 15% and clearly outside the usual ups and downs (Welch's t of at least 3). A page has to move more than the rest of the site. If several changes within a week could explain the same movement of the whole site, only the strongest gets the credit. This is a before/after comparison, not proof.
+
+Only members of the team see commits, guests of a single site do not.
 
 ### Funnels
 
@@ -71,7 +83,7 @@ Create an API key in Plausible (Account settings → API keys). Then:
 - **Claude (web, desktop, app):** Settings → Connectors → Add custom connector, URL `https://<your plausible>/api/plus/mcp/<api key>`. The URL contains the key, treat it like a password.
 - **Claude Code:** `claude mcp add --transport http plausible https://<your plausible>/api/plus/mcp --header "Authorization: Bearer <api key>"`
 
-Tools: list_sites, overview_all_sites, query_stats (Stats API v2), current_visitors, list_goals, list_funnels, run_funnel, save_funnel, revenue. Claude only sees the sites of the user who owns the key. Everything is read-only except save_funnel.
+Tools: list_sites, overview_all_sites, query_stats (Stats API v2), current_visitors, list_goals, list_changes (what was shipped and what happened afterwards), list_funnels, run_funnel, save_funnel, revenue. Claude only sees the sites of the user who owns the key. Everything is read-only except save_funnel.
 
 ## How it stays updatable
 

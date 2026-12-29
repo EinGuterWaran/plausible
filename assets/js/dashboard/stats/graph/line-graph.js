@@ -12,6 +12,8 @@ import { MetricFormatterShort } from '../reports/metric-formatter'
 import { UIMode, useTheme } from '../../theme-context'
 // Plausible Plus: annotations in the graph
 import { AnnotationLayer } from '../../plus/annotations'
+// Plausible Plus: GitHub commits in the graph
+import { ChangeLayer } from '../../plus/changes'
 
 const calculateMaximumY = function (dataset) {
   const yAxisValues = dataset
@@ -302,6 +304,12 @@ class LineGraph extends React.Component {
             canEdit={!!this.props.canEditAnnotations}
             onEdit={this.props.onEditAnnotation || (() => {})}
             onDelete={this.props.onDeleteAnnotation || (() => {})}
+          />
+          <ChangeLayer
+            chart={this.chart}
+            version={this.state.chartVersion}
+            labels={graphData?.labels || []}
+            interval={graphData?.interval}
           />
         </div>
       </FadeIn>

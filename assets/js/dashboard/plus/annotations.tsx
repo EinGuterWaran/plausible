@@ -62,7 +62,7 @@ function deleteAnnotation(site: PlausibleSite, id: number) {
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-function bucketIndex(
+export function bucketIndex(
   labels: string[],
   interval: string,
   date: string

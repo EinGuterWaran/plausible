@@ -1,6 +1,13 @@
 <% use Plausible %>
 
 <.settings_tiles>
+  <%!-- Plausible Plus: GitHub repositories of the site --%>
+  <div :if={ce?()}>
+    {live_render(@conn, PlausibleWeb.Plus.Live.GithubSettings,
+      id: "github-settings",
+      session: %{"domain" => @site.domain}
+    )}
+  </div>
   <.tile docs="google-search-console-integration">
     <:title>
       Google Search Console integration

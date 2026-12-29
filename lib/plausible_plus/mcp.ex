@@ -26,7 +26,7 @@ defmodule PlausiblePlus.Mcp do
   def instructions do
     "Access to Plausible Analytics (self-hosted, with Plausible Plus). Start with list_sites. " <>
       "Use overview_all_sites for a portfolio view, query_stats for anything detailed (it is the Plausible Stats API v2), " <>
-      "run_funnel for conversion funnels and revenue for tracked revenue. " <>
+      "run_funnel for conversion funnels, revenue for tracked revenue and list_changes for what was shipped and whether it moved the numbers. " <>
       "Visitors are unique per site, visits are sessions, bounce_rate is in percent, visit_duration in seconds."
   end
 
@@ -72,6 +72,20 @@ defmodule PlausiblePlus.Mcp do
         %{
           "site" => %{"type" => "string"}
         }
+      ),
+      tool(
+        "list_changes",
+        "What was shipped (GitHub commits per day, only sites with a connected repository) and what happened afterwards: " <>
+          "visitors, bounce rate and conversion rate of the site and visitors of the changed pages, before vs. after. " <>
+          "Verdicts: up, down and new are clear effects; flat = no clear change; with_site = the page only moved with the whole site; " <>
+          "shared = another change within a week explains it better (see shared_with); early and too_early = fewer than 7 full days; " <>
+          "low_traffic and no_history = not enough data. It is a before/after comparison, not proof of cause.",
+        %{
+          "site" => %{"type" => "string", "description" => "Domain"},
+          "from" => %{"type" => "string", "description" => "YYYY-MM-DD, default 30 days ago"},
+          "to" => %{"type" => "string", "description" => "YYYY-MM-DD, default today"}
+        },
+        ["site"]
       ),
       tool(
         "list_goals",
@@ -324,6 +338,36 @@ defmodule PlausiblePlus.Mcp do
     end
   end
 
+  def call(user, "list_changes", args) do
+    with {:ok, site} <- site(user, args["site"]),
+         :ok <- team_member(site, user),
+         [_ | _] <- PlausiblePlus.Github.repos(site) do
+      to = date_or(args["to"], PlausiblePlus.Changes.today(site))
+      from = Enum.max([date_or(args["from"], Date.add(to, -29)), Date.add(to, -180)], Date)
+      result = PlausiblePlus.Changes.list(site, from, to)
+
+      {:ok,
+       %{
+         from: from,
+         to: to,
+         maintenance_commits_left_out: result.quiet,
+         changes:
+           Enum.map(result.changes, fn change ->
+             %{
+               date: change.date,
+               commits: Enum.map(change.commits, & &1.title),
+               pages: change.pages,
+               other_changes_within_a_week: change.nearby,
+               effects: change.effects
+             }
+           end)
+       }}
+    else
+      [] -> {:error, "No GitHub repository connected (Site settings → Integrations)"}
+      error -> error
+    end
+  end
+
   def call(user, "add_annotation", args) do
     with {:ok, site} <- site(user, args["site"], [:owner, :admin, :editor, :super_admin]),
          {:ok, id} <- PlausiblePlus.Annotations.create(site, user, args["date"], args["text"]) do
@@ -385,6 +429,14 @@ defmodule PlausiblePlus.Mcp do
   defp date_or(_, default), do: default
 
   # ---------- Helpers ----------
+
+  # commit messages are for the team only, not for guests of a single site
+  defp team_member(site, user) do
+    case Plausible.Teams.Memberships.site_role(site, user) do
+      {:ok, {:team_member, _}} -> :ok
+      _ -> {:error, "Only members of the team can see commits"}
+    end
+  end
 
   # site id => label names (Plausible Plus labels of the site's team)
   defp labels_by_site(sites) do

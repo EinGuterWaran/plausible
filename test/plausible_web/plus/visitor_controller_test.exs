@@ -1,8 +1,6 @@
 defmodule PlausibleWeb.Plus.VisitorControllerTest do
   use PlausibleWeb.ConnCase
 
-  import Ecto.Query
-
   describe "hour drilldown" do
     setup [:create_user, :log_in, :create_site]
 
@@ -84,7 +82,18 @@ defmodule PlausibleWeb.Plus.VisitorControllerTest do
   describe "GET /api/stats/:domain/plus-visitors" do
     setup [:create_user, :log_in, :create_site]
 
-    test "lists sessions newest first with their details", %{conn: conn, site: site} do
+    defp visitors(conn, site, params \\ "") do
+      conn
+      |> get("/api/stats/#{site.domain}/plus-visitors?period=day&date=2021-01-01#{params}")
+      |> json_response(200)
+    end
+
+    test "has one row per visitor with source and path, last seen first", %{
+      conn: conn,
+      site: site
+    } do
+      {:ok, _} = Plausible.Goals.create(site, %{"event_name" => "Signup"})
+
       populate_stats(site, [
         build(:pageview,
           user_id: 1,
@@ -94,21 +103,78 @@ defmodule PlausibleWeb.Plus.VisitorControllerTest do
           timestamp: ~N[2021-01-01 10:00:00]
         ),
         build(:pageview, user_id: 1, pathname: "/b", timestamp: ~N[2021-01-01 10:01:00]),
-        build(:pageview, user_id: 2, pathname: "/c", timestamp: ~N[2021-01-01 11:00:00])
+        build(:event, user_id: 1, name: "Signup", timestamp: ~N[2021-01-01 10:02:00]),
+        # second visit of the same visitor
+        build(:pageview, user_id: 1, pathname: "/c", timestamp: ~N[2021-01-01 15:00:00]),
+        build(:pageview, user_id: 2, pathname: "/d", timestamp: ~N[2021-01-01 11:00:00])
       ])
 
-      conn = get(conn, "/api/stats/#{site.domain}/plus-visitors?period=day&date=2021-01-01")
+      assert %{"visitors" => [first, second], "has_more" => false, "counts" => counts} =
+               visitors(conn, site)
 
-      assert %{"sessions" => [newest, older], "has_more" => false} = json_response(conn, 200)
+      assert first["id"] == "1"
+      assert first["visits"] == 2
+      assert first["pageviews"] == 3
+      assert first["source"] == "Google"
+      assert first["country"] == "Germany"
+      assert first["converted"]
+      assert first["last_seen"] == "2021-01-01T15:00:00"
 
-      assert newest["entry_page"] == "/c"
-      assert newest["started_at"] == "2021-01-01T11:00:00"
-      assert older["entry_page"] == "/a"
-      assert older["exit_page"] == "/b"
-      assert older["pageviews"] == 2
-      assert older["country_code"] == "DE"
-      assert older["source"] == "Google"
-      assert older["visitor"] =~ ~r/^[0-9A-F]{4}$/
+      assert first["steps"] == [
+               %{"type" => "page", "label" => "/a"},
+               %{"type" => "page", "label" => "/b"},
+               %{"type" => "goal", "label" => "Signup"},
+               %{"type" => "page", "label" => "/c"}
+             ]
+
+      assert second["id"] == "2"
+      assert counts == %{"all" => 2, "engaged" => 1, "converted" => 1}
+    end
+
+    test "segments", %{conn: conn, site: site} do
+      {:ok, _} = Plausible.Goals.create(site, %{"event_name" => "Signup"})
+      {:ok, _} = Plausible.Goals.create(site, %{"page_path" => "/"})
+
+      populate_stats(site, [
+        build(:pageview, user_id: 1, pathname: "/", timestamp: ~N[2021-01-01 10:00:00]),
+        build(:pageview, user_id: 2, pathname: "/", timestamp: ~N[2021-01-01 10:00:00]),
+        build(:pageview, user_id: 2, pathname: "/x", timestamp: ~N[2021-01-01 10:00:05]),
+        build(:pageview, user_id: 3, pathname: "/", timestamp: ~N[2021-01-01 10:00:00]),
+        build(:event, user_id: 3, name: "Signup", timestamp: ~N[2021-01-01 10:00:01])
+      ])
+
+      ids = fn segment ->
+        conn
+        |> visitors(site, "&segment=#{segment}")
+        |> Map.get("visitors")
+        |> Enum.map(& &1["id"])
+      end
+
+      assert Enum.sort(ids.("all")) == ["1", "2", "3"]
+      assert Enum.sort(ids.("engaged")) == ["2", "3"]
+      # the page goal "/" does not make everybody a conversion
+      assert ids.("converted") == ["3"]
+    end
+
+    test "without event goals there is no count for them", %{conn: conn, site: site} do
+      populate_stats(site, [build(:pageview, timestamp: ~N[2021-01-01 10:00:00])])
+      assert %{"counts" => %{"all" => 1, "converted" => nil}} = visitors(conn, site)
+    end
+
+    test "shortens long paths", %{conn: conn, site: site} do
+      populate_stats(
+        site,
+        for i <- 1..10 do
+          build(:pageview,
+            user_id: 1,
+            pathname: "/#{i}",
+            timestamp: NaiveDateTime.add(~N[2021-01-01 10:00:00], i * 60)
+          )
+        end
+      )
+
+      assert %{"visitors" => [%{"steps" => steps, "more_steps" => 5}]} = visitors(conn, site)
+      assert Enum.map(steps, & &1["label"]) == ["/1", "/2", "/8", "/9", "/10"]
     end
 
     test "applies dashboard filters", %{conn: conn, site: site} do
@@ -119,13 +185,8 @@ defmodule PlausibleWeb.Plus.VisitorControllerTest do
 
       filters = Jason.encode!([["is", "visit:country", ["DE"]]])
 
-      conn =
-        get(
-          conn,
-          "/api/stats/#{site.domain}/plus-visitors?period=day&date=2021-01-01&filters=#{URI.encode_www_form(filters)}"
-        )
-
-      assert %{"sessions" => [%{"country_code" => "DE"}]} = json_response(conn, 200)
+      assert %{"visitors" => [%{"country_code" => "DE"}], "counts" => %{"all" => 1}} =
+               visitors(conn, site, "&filters=#{URI.encode_www_form(filters)}")
     end
 
     test "paginates", %{conn: conn, site: site} do
@@ -139,89 +200,128 @@ defmodule PlausibleWeb.Plus.VisitorControllerTest do
         end
       )
 
-      conn1 =
-        get(conn, "/api/stats/#{site.domain}/plus-visitors?period=day&date=2021-01-01&limit=2")
+      assert %{"visitors" => [_, _], "has_more" => true} = visitors(conn, site, "&limit=2")
 
-      assert %{"sessions" => [_, _], "has_more" => true} = json_response(conn1, 200)
-
-      conn2 =
-        get(
-          conn,
-          "/api/stats/#{site.domain}/plus-visitors?period=day&date=2021-01-01&limit=2&page=2"
-        )
-
-      assert %{"sessions" => [_], "has_more" => false} = json_response(conn2, 200)
+      assert %{"visitors" => [_], "has_more" => false, "counts" => nil} =
+               visitors(conn, site, "&limit=2&page=2")
     end
 
     test "shows times in the site time zone", %{conn: conn, site: site} do
       Plausible.Site.changeset(site, %{timezone: "Europe/Berlin"}) |> Plausible.Repo.update()
-
       populate_stats(site, [build(:pageview, user_id: 1, timestamp: ~N[2021-01-01 10:00:00])])
 
-      conn = get(conn, "/api/stats/#{site.domain}/plus-visitors?period=day&date=2021-01-01")
-
-      assert %{"sessions" => [%{"started_at" => "2021-01-01T11:00:00"}]} =
-               json_response(conn, 200)
+      assert %{"visitors" => [%{"last_seen" => "2021-01-01T11:00:00"}]} = visitors(conn, site)
     end
   end
 
-  describe "GET /api/stats/:domain/plus-sessions/:session_id" do
+  describe "GET /api/stats/:domain/plus-visitors/:visitor_id" do
     setup [:create_user, :log_in, :create_site]
 
-    test "returns the journey of a session in order", %{conn: conn, site: site} do
+    test "returns the journey by visit, without engagement events", %{conn: conn, site: site} do
+      {:ok, _} = Plausible.Goals.create(site, %{"event_name" => "Signup"})
+
       populate_stats(site, [
-        build(:pageview, user_id: 1, pathname: "/", timestamp: ~N[2021-01-01 10:00:00]),
+        build(:pageview,
+          user_id: 1,
+          pathname: "/",
+          referrer_source: "Google",
+          timestamp: ~N[2021-01-01 10:00:00]
+        ),
+        build(:engagement,
+          user_id: 1,
+          pathname: "/",
+          engagement_time: 18_000,
+          scroll_depth: 60,
+          timestamp: ~N[2021-01-01 10:00:20]
+        ),
         build(:pageview, user_id: 1, pathname: "/pricing", timestamp: ~N[2021-01-01 10:00:20]),
         build(:event,
           name: "Signup",
           user_id: 1,
           pathname: "/pricing",
+          "meta.key": ["plan"],
+          "meta.value": ["pro"],
           timestamp: ~N[2021-01-01 10:01:00]
         ),
+        build(:pageview, user_id: 1, pathname: "/later", timestamp: ~N[2021-01-01 15:00:00]),
         build(:pageview, user_id: 2, pathname: "/other", timestamp: ~N[2021-01-01 10:05:00])
       ])
 
-      conn1 = get(conn, "/api/stats/#{site.domain}/plus-visitors?period=day&date=2021-01-01")
-      assert %{"sessions" => sessions} = json_response(conn1, 200)
-      session = Enum.find(sessions, &(&1["entry_page"] == "/"))
+      assert %{"visits" => [first, second], "online" => false, "pageviews" => 3} =
+               conn
+               |> get("/api/stats/#{site.domain}/plus-visitors/1?date=2021-01-01")
+               |> json_response(200)
 
-      conn2 = get(conn, "/api/stats/#{site.domain}/plus-sessions/#{session["session_id"]}")
-      assert %{"events" => events} = json_response(conn2, 200)
+      assert first["source"] == "Google"
+      assert first["duration"] == 60
 
-      assert Enum.map(events, &{&1["name"], &1["pathname"]}) == [
-               {"pageview", "/"},
-               {"pageview", "/pricing"},
-               {"Signup", "/pricing"}
-             ]
+      assert [
+               %{"type" => "page", "pathname" => "/", "seconds" => 18, "scroll_depth" => 60},
+               %{"type" => "page", "pathname" => "/pricing", "seconds" => nil},
+               %{"type" => "goal", "name" => "Signup", "props" => [%{"key" => "plan"}]}
+             ] = first["events"]
 
-      assert Enum.map(events, & &1["seconds_since_previous"]) == [nil, 20, 40]
+      assert [%{"pathname" => "/later"}] = second["events"]
     end
 
-    test "404 for unknown or malformed session ids", %{conn: conn, site: site} do
-      assert conn |> get("/api/stats/#{site.domain}/plus-sessions/123456") |> json_response(404)
-      assert conn |> get("/api/stats/#{site.domain}/plus-sessions/abc") |> json_response(404)
-      assert conn |> get("/api/stats/#{site.domain}/plus-sessions/-1") |> json_response(404)
+    test "404 for unknown or malformed ids and dates", %{conn: conn, site: site} do
+      for path <- ["123?date=2021-01-01", "abc?date=2021-01-01", "-1?date=2021-01-01", "1"] do
+        assert conn
+               |> get("/api/stats/#{site.domain}/plus-visitors/#{path}")
+               |> json_response(404)
+      end
     end
 
-    test "never returns a session of another site", %{conn: conn, site: site} do
+    test "never returns a visitor of another site", %{conn: conn, site: site} do
       other_site = new_site()
 
       populate_stats(other_site, [
         build(:pageview, user_id: 1, timestamp: ~N[2021-01-01 10:00:00])
       ])
 
-      session_id =
-        Plausible.ClickhouseRepo.one(
-          from(e in "events_v2",
-            where: e.site_id == ^other_site.id,
-            select: e.session_id,
-            limit: 1
-          )
-        )
-
       assert conn
-             |> get("/api/stats/#{site.domain}/plus-sessions/#{session_id}")
+             |> get("/api/stats/#{site.domain}/plus-visitors/1?date=2021-01-01")
              |> json_response(404)
+    end
+  end
+
+  describe "GET /api/stats/:domain/plus-globe" do
+    setup [:create_user, :log_in, :create_site]
+
+    test "returns visitors with a place and their events", %{conn: conn, site: site} do
+      now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
+      populate_stats(site, [
+        build(:pageview,
+          user_id: 1,
+          pathname: "/a",
+          country_code: "DE",
+          city_geoname_id: 2_950_159,
+          timestamp: NaiveDateTime.add(now, -60)
+        ),
+        build(:pageview,
+          user_id: 2,
+          pathname: "/b",
+          country_code: "SG",
+          timestamp: NaiveDateTime.add(now, -7200)
+        ),
+        build(:pageview, user_id: 3, timestamp: NaiveDateTime.add(now, -30 * 3600))
+      ])
+
+      assert %{"visitors" => [sg, berlin], "events" => events, "now" => server_now} =
+               conn |> get("/api/stats/#{site.domain}/plus-globe") |> json_response(200)
+
+      assert %{"country" => "Singapore", "approximate" => true} = sg
+
+      assert %{"city" => "Berlin", "approximate" => false, "lat" => 52.52, "lng" => 13.41} =
+               berlin
+
+      assert Enum.map(events, & &1["label"]) == ["/b", "/a"]
+
+      assert %{"events" => [%{"label" => "/a"}]} =
+               conn
+               |> get("/api/stats/#{site.domain}/plus-globe?since=#{server_now - 120}")
+               |> json_response(200)
     end
   end
 
@@ -230,9 +330,14 @@ defmodule PlausibleWeb.Plus.VisitorControllerTest do
       site = new_site(public: true)
       populate_stats(site, [build(:pageview, timestamp: ~N[2021-01-01 10:00:00])])
 
-      conn = get(conn, "/api/stats/#{site.domain}/plus-visitors?period=day&date=2021-01-01")
-
-      assert conn.status in [401, 403, 404]
+      for path <- [
+            "plus-visitors",
+            "plus-visitors/1?date=2021-01-01",
+            "plus-globe",
+            "plus-changes"
+          ] do
+        assert get(conn, "/api/stats/#{site.domain}/#{path}").status in [401, 403, 404]
+      end
     end
   end
 

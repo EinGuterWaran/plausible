@@ -7,8 +7,9 @@ import Locations from './stats/locations'
 import Devices from './stats/devices'
 import { TopBar } from './nav-menu/top-bar'
 import Behaviours from './stats/behaviours'
-// Plausible Plus: visitor log with session journey
+// Plausible Plus: visitor log and GitHub commits with their impact
 import VisitorLog from './plus/visitor-log'
+import ChangesCard from './plus/changes'
 import { useQueryContext } from './query-context'
 import { useSiteContext } from './site-context'
 import { isRealTimeDashboard } from './util/filters'
@@ -92,6 +93,7 @@ function DashboardStats({
       </div>
 
       <Behaviours importedDataInView={importedDataInView} />
+      <ChangesCard />
       {showVisitorLog && <VisitorLog />}
     </>
   )

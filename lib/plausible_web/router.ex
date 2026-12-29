@@ -262,7 +262,13 @@ defmodule PlausibleWeb.Router do
           get "/:domain/funnels/:id", PlausibleWeb.Plus.FunnelController, :stats
           get "/:domain/plus-revenue", PlausibleWeb.Plus.FunnelController, :revenue
           get "/:domain/plus-visitors", PlausibleWeb.Plus.VisitorController, :index
-          get "/:domain/plus-sessions/:session_id", PlausibleWeb.Plus.VisitorController, :journey
+          get "/:domain/plus-visitors/:visitor_id", PlausibleWeb.Plus.VisitorController, :journey
+          get "/:domain/plus-changes", PlausibleWeb.Plus.ChangesController, :index
+          get "/:domain/plus-changes/:date", PlausibleWeb.Plus.ChangesController, :show
+        end
+
+        scope "/", alias: false, private: %{allow_consolidated_views: true} do
+          get "/:domain/plus-globe", PlausibleWeb.Plus.VisitorController, :globe
         end
       end
 

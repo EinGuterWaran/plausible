@@ -797,7 +797,9 @@ base_cron = [
   # Daily at midnight
   {"0 0 * * *", Plausible.Workers.LocationsSync},
   # Plausible Plus: Slack alerts, hourly a few minutes past the hour
-  {"7 * * * *", PlausiblePlus.Workers.SlackAlerts}
+  {"7 * * * *", PlausiblePlus.Workers.SlackAlerts},
+  # Plausible Plus: new commits of the connected GitHub repositories
+  {"*/15 * * * *", PlausiblePlus.Workers.GithubSync}
 ]
 
 cloud_cron = [
@@ -836,7 +838,8 @@ base_queues = [
   clickhouse_clean_sites: 1,
   locations_sync: 1,
   # Plausible Plus
-  plus_alerts: 1
+  plus_alerts: 1,
+  plus_github: 1
 ]
 
 cloud_queues = [
