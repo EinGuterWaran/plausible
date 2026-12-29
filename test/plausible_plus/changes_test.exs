@@ -49,6 +49,18 @@ defmodule PlausiblePlus.ChangesTest do
     assert %{{"site", "visitors"} => "flat"} = verdicts(series(per_day(noisy(100), later)))
   end
 
+  test "a movement that started before the change is a trend, a jump on top of it is not" do
+    falling = fn i -> round(300 * :math.pow(0.93, i)) end
+    assert %{{"site", "visitors"} => "trend"} = verdicts(series(per_day(falling, falling)))
+
+    # it stopped falling: still lower than before, but not because of the change
+    assert %{{"site", "visitors"} => "trend"} =
+             verdicts(series(per_day(falling, fn _ -> 300 end)))
+
+    assert %{{"site", "visitors"} => "down"} =
+             verdicts(series(per_day(falling, fn i -> round(falling.(i) * 0.2) end)))
+  end
+
   test "a page is only credited when it moves more than the site" do
     page = per_day(noisy(20), noisy(60))
 

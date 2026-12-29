@@ -78,6 +78,25 @@ defmodule PlausibleWeb.Plus.ChangesControllerTest do
     assert length(details["series"]["dates"]) == length(details["series"]["site"])
   end
 
+  test "works for a site with imported stats", %{conn: conn, site: site} do
+    today = Date.utc_today()
+
+    import =
+      insert(:site_import, site: site, start_date: Date.add(today, -60), end_date: today)
+
+    populate_stats(site, import.id, [
+      build(:imported_visitors, date: Date.add(today, -20), visitors: 10, bounces: 3, visits: 12),
+      build(:pageview, timestamp: NaiveDateTime.new!(Date.add(today, -2), ~T[12:00:00]))
+    ])
+
+    add_commit(site, 10, "feat: New home page", ["app/page.tsx"])
+
+    assert %{"changes" => [%{"title" => "New home page"}]} =
+             conn
+             |> get("/api/stats/#{site.domain}/plus-changes?period=day")
+             |> json_response(200)
+  end
+
   test "guests of a single site do not see commits", %{conn: conn, user: user} do
     site = new_site()
     add_guest(site, user: user, role: :editor)

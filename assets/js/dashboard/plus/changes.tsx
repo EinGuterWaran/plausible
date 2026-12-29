@@ -28,6 +28,7 @@ type Verdict =
   | 'new'
   | 'flat'
   | 'with_site'
+  | 'trend'
   | 'shared'
   | 'early'
   | 'too_early'
@@ -196,6 +197,8 @@ function sentence(effect: Effect | null): string {
       return `Moved too, but ${formatDay(effect.shared_with!)} explains it better`
     case 'with_site':
       return 'Moved only with the rest of the site'
+    case 'trend':
+      return `${METRICS[effect.metric]} already ${(effect.change ?? 0) < 0 ? 'falling' : 'rising'} before this change`
     case 'low_traffic':
       return 'Too few visitors to compare'
     case 'no_history':

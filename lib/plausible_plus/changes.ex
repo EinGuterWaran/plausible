@@ -13,6 +13,7 @@ defmodule PlausiblePlus.Changes do
   effect is high: 7 full days afterwards, a clear distance from the usual ups and downs
   (Welch's t of at least 3) and a change of at least 15%. When several changes in one week
   could explain the same movement of the whole site, only the strongest gets the credit.
+  A movement that had already started in the days before a change is not credited to it.
   Everything else is reported as what it is: too early, not enough visitors or no clear change.
   """
 
@@ -270,6 +271,9 @@ defmodule PlausiblePlus.Changes do
         abs(t) < @min_t or t * raw_t < 0 ->
           "with_site"
 
+        trend?(Enum.map(before_values, &log/1), Enum.map(after_values, &log/1)) ->
+          "trend"
+
         now > was ->
           "up"
 
@@ -293,11 +297,30 @@ defmodule PlausiblePlus.Changes do
       cond do
         length(before_days) < @min_before or length(after_days) < @min_after -> nil
         abs(t) < @min_t or abs(change || 0) < @min_change -> "flat"
+        trend?(before_values, after_values) -> "trend"
         now > was -> "up"
         true -> "down"
       end
 
     if verdict, do: effect("site", metric, was, now, change, verdict, length(after_days), t)
+  end
+
+  # Was the number already moving in this direction before the change, and did it afterwards go
+  # no further than that movement would have taken it anyway?
+  defp trend?(before_values, _after) when length(before_values) < 8, do: false
+
+  defp trend?(before_values, after_values) do
+    {older, recent} = Enum.split(before_values, div(length(before_values), 2))
+    earlier = mean(recent) - mean(older)
+    total = mean(after_values) - mean(before_values)
+    later = mean(after_values) - mean(recent)
+
+    # distance between the middle of the periods, the change day lies between the last two
+    step = length(before_values) / 2
+    distance = (length(recent) + length(after_values)) / 2 + 1
+
+    abs(welch(older, recent)) >= @min_t and earlier * total > 0 and
+      abs(later) <= abs(earlier) * distance / step * 1.2
   end
 
   defp effect(scope, metric, was, now, change, verdict, days, t) do
@@ -366,7 +389,15 @@ defmodule PlausiblePlus.Changes do
   # The one effect a row in the list shows. Pages first: what happened on the page that was
   # changed says more than what happened to the whole site.
   defp headline(effects) do
-    order = %{"up" => 0, "down" => 0, "new" => 0, "early" => 2, "too_early" => 2, "shared" => 3}
+    order = %{
+      "up" => 0,
+      "down" => 0,
+      "new" => 0,
+      "early" => 2,
+      "too_early" => 2,
+      "shared" => 3,
+      "trend" => 3
+    }
 
     Enum.min_by(
       effects,
@@ -480,11 +511,14 @@ defmodule PlausiblePlus.Changes do
       "metrics" => metrics,
       "date_range" => range,
       "dimensions" => dimensions,
+      # the default order (time, then metric) fails for rates of sites with imported stats
+      "order_by" => if(dimensions == ["time:day"], do: [["time:day", "asc"]]),
       "filters" => filters,
       "include" => %{"imports" => imports?},
       "pagination" => %{"limit" => 1000}
     }
 
+    params = Map.reject(params, fn {_, value} -> is_nil(value) end)
     {:ok, query} = Query.parse_and_build(site, params)
     %QueryResult{results: results} = Plausible.Stats.query(site, query)
     Enum.map(results, &{&1.dimensions, &1.metrics})
