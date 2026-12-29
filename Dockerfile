@@ -44,6 +44,13 @@ COPY priv ./priv
 COPY lib ./lib
 COPY extra ./extra
 
+# Plausible Plus: the tailwind package cannot download its binary itself since GitHub uses a
+# longer certificate chain (max_path_length_reached). It takes a file that is already there.
+RUN TAILWIND_VERSION="$(sed -n '/config :tailwind/,/version:/s/.*version: "\(.*\)".*/\1/p' config/config.exs)" && \
+  wget -q -O /tmp/tailwind "https://github.com/tailwindlabs/tailwindcss/releases/download/v${TAILWIND_VERSION}/tailwindcss-linux-x64-musl" && \
+  install -D -m 755 /tmp/tailwind _build/tailwind-linux-x64-musl && \
+  rm /tmp/tailwind
+
 RUN npm run deploy --prefix ./tracker && \
   mix assets.deploy && \
   mix phx.digest priv/static && \
