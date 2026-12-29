@@ -100,6 +100,7 @@ defmodule PlausiblePlus.Funnels do
       WHERE site_id = {$0:UInt64}
         AND timestamp >= toDateTime({$1:String}, 'UTC') AND timestamp <= toDateTime({$2:String}, 'UTC')
         #{extra_where}
+        #{PlausiblePlus.Bots.exclude_sql(site.id, from, to)}
       GROUP BY #{group_key}
     ) WHERE level > 0 GROUP BY level ORDER BY level
     """

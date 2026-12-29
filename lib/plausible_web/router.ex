@@ -263,6 +263,8 @@ defmodule PlausibleWeb.Router do
           get "/:domain/plus-revenue", PlausibleWeb.Plus.FunnelController, :revenue
           get "/:domain/plus-visitors", PlausibleWeb.Plus.VisitorController, :index
           get "/:domain/plus-visitors/:visitor_id", PlausibleWeb.Plus.VisitorController, :journey
+          get "/:domain/plus-bots", PlausibleWeb.Plus.BotsController, :show
+          put "/:domain/plus-bots", PlausibleWeb.Plus.BotsController, :update
           get "/:domain/plus-changes", PlausibleWeb.Plus.ChangesController, :index
           get "/:domain/plus-changes/:date", PlausibleWeb.Plus.ChangesController, :show
         end

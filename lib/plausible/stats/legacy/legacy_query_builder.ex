@@ -34,6 +34,7 @@ defmodule Plausible.Stats.Legacy.QueryBuilder do
       |> QueryBuilder.put_comparison_utc_time_range()
       |> Query.put_imported_opts(site)
       |> QueryBuilder.set_time_on_page_data(site)
+      |> PlausiblePlus.Bots.put_filter()
 
     on_ee do
       query = Plausible.Stats.Sampling.put_threshold(query, site, params)

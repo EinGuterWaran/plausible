@@ -61,6 +61,7 @@ defmodule PlausiblePlus.Globe do
           screen_size: e.screen_size
         }
       )
+      |> PlausiblePlus.Bots.exclude(ids, from, now)
       |> ClickhouseRepo.all()
       |> Enum.reverse()
 
