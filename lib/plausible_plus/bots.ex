@@ -20,6 +20,7 @@ defmodule PlausiblePlus.Bots do
 
   alias Plausible.{ClickhouseRepo, Repo, Site}
   alias Plausible.Stats.{Base, Query, Time}
+  alias Plausible.Stats.SQL.QueryBuilder
 
   @grace_minutes 30
 
@@ -114,12 +115,21 @@ defmodule PlausiblePlus.Bots do
   def count(%Query{} = query) do
     query = struct!(query, plus_bot_site_ids: [])
     {from, to} = Time.utc_boundaries(query)
-    all = Base.query_sessions(query)
+    # joined for filters on pages, goals and properties
+    all = query |> Base.query_sessions() |> QueryBuilder.join_events_if_needed(query)
     bots = where(all, [s], s.session_id in subquery(bot_sessions([query.site_id], from, to)))
 
     [total, hidden] =
       for q <- [all, bots] do
-        ClickhouseRepo.one(from(s in q, select: fragment("uniq(?)", s.user_id)))
+        # outdated states of a session are cancelled by a row with sign -1
+        sessions =
+          from(s in q,
+            group_by: [s.user_id, s.session_id],
+            having: fragment("sum(?) > 0", s.sign),
+            select: %{user_id: s.user_id}
+          )
+
+        ClickhouseRepo.one(from(s in subquery(sessions), select: fragment("uniq(?)", s.user_id)))
       end
 
     %{visitors: total, bots: hidden}

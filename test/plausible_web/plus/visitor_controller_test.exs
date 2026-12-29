@@ -189,6 +189,65 @@ defmodule PlausibleWeb.Plus.VisitorControllerTest do
                visitors(conn, site, "&filters=#{URI.encode_www_form(filters)}")
     end
 
+    test "applies filters on pages, goals and properties", %{conn: conn, site: site} do
+      {:ok, _} = Plausible.Goals.create(site, %{"event_name" => "Signup"})
+
+      populate_stats(site, [
+        build(:pageview, user_id: 1, pathname: "/a", timestamp: ~N[2021-01-01 10:00:00]),
+        build(:pageview, user_id: 2, pathname: "/b", timestamp: ~N[2021-01-01 10:00:00]),
+        build(:pageview, user_id: 2, pathname: "/a", timestamp: ~N[2021-01-01 10:01:00]),
+        build(:pageview, user_id: 3, pathname: "/c", timestamp: ~N[2021-01-01 10:00:00]),
+        build(:event,
+          user_id: 3,
+          name: "Signup",
+          "meta.key": ["plan"],
+          "meta.value": ["pro"],
+          timestamp: ~N[2021-01-01 10:00:05]
+        )
+      ])
+
+      for {filter, expected} <- [
+            {["is", "event:page", ["/a"]], ["1", "2"]},
+            {["is_not", "event:page", ["/a"]], ["2", "3"]},
+            {["is", "event:goal", ["Signup"]], ["3"]},
+            {["is", "event:props:plan", ["pro"]], ["3"]},
+            {["is", "visit:entry_page", ["/b"]], ["2"]},
+            {["has_not_done", ["is", "event:goal", ["Signup"]]], ["1", "2"]}
+          ] do
+        params = "&filters=#{URI.encode_www_form(Jason.encode!([filter]))}"
+        result = visitors(conn, site, params)
+
+        assert result["visitors"] |> Enum.map(& &1["id"]) |> Enum.sort() == expected
+        assert result["counts"]["all"] == length(expected)
+
+        bots =
+          conn
+          |> get("/api/stats/#{site.domain}/plus-bots?period=day&date=2021-01-01#{params}")
+          |> json_response(200)
+
+        assert bots["visitors"] == length(expected)
+      end
+    end
+
+    test "filters look at the final state of a visit", %{conn: conn, site: site} do
+      # the visit starts with a click, its entry page is only known after the pageview
+      populate_stats(site, [
+        build(:event,
+          user_id: 1,
+          name: "Click",
+          pathname: "/a",
+          timestamp: ~N[2021-01-01 10:00:00]
+        ),
+        build(:pageview, user_id: 1, pathname: "/a", timestamp: ~N[2021-01-01 10:00:05]),
+        build(:pageview, user_id: 2, pathname: "/b", timestamp: ~N[2021-01-01 10:00:00])
+      ])
+
+      filter = URI.encode_www_form(Jason.encode!([["is_not", "visit:entry_page", ["/a"]]]))
+      result = visitors(conn, site, "&filters=#{filter}")
+
+      assert Enum.map(result["visitors"], & &1["id"]) == ["2"]
+    end
+
     test "paginates", %{conn: conn, site: site} do
       populate_stats(
         site,

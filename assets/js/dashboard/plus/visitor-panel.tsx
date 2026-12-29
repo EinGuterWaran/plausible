@@ -105,7 +105,12 @@ export function VisitorPanel({
     >
       <div className="px-6 pt-6 pb-10">
         <div className="flex items-center gap-x-4 pr-10">
-          <VisitorAvatar id={id} online={journey?.online} size="lg" />
+          <VisitorAvatar
+            id={id}
+            countryCode={countryCode}
+            online={journey?.online}
+            size="lg"
+          />
           <div className="min-w-0">
             <h2 className="text-lg font-bold">{name}</h2>
             {journey && (

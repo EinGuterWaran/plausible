@@ -1,3 +1,6 @@
+import { existsSync } from 'fs'
+import { join } from 'path'
+import { FACES_PER_GENDER, faceUrl } from './visitor-faces'
 import { randomName } from './visitor-names'
 import { visitorIdentity } from './visitor-identity'
 
@@ -22,4 +25,20 @@ test('the same visitor always has the same name and face', () => {
     Array.from({ length: 200 }, (_, i) => visitorIdentity(`${i}`, 'DE').name)
   )
   expect(names.size).toBeGreaterThan(150)
+})
+
+test('the face fits the country and every image exists', () => {
+  expect(faceUrl('CN', 'f', 0)).toContain('/east-asia/f')
+  expect(faceUrl('DE', 'm', 0)).toContain('/europe/m')
+  for (const code of [null, 'XX', 'US']) {
+    expect(faceUrl(code, 'f', 0)).toContain('/mixed/f')
+  }
+  for (const code of ['CN', 'TH', 'IN', 'TR', 'NG', 'MX', 'DE', 'US']) {
+    for (const gender of ['f', 'm'] as const) {
+      for (let i = 0; i < FACES_PER_GENDER; i++) {
+        const file = join('../priv/static', faceUrl(code, gender, i))
+        expect(existsSync(file)).toBe(true)
+      }
+    }
+  }
 })
