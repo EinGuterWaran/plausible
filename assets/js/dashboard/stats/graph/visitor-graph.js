@@ -21,6 +21,8 @@ import {
   AnnotationButton,
   confirmAndDelete
 } from '../../plus/annotations'
+// Plausible Plus: GitHub commits in the graph
+import { ChangesButton } from '../../plus/changes'
 
 function fetchTopStats(site, query) {
   const q = { ...query }
@@ -224,6 +226,7 @@ export default function VisitorGraph({ updateImportedDataInView }) {
                 disabled={!topStatData.with_imported_switch.togglable}
               />
             )}
+            <ChangesButton />
             {!isRealtime && (
               <AnnotationButton
                 site={site}
