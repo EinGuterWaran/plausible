@@ -1,15 +1,14 @@
 // Plausible Plus: a made-up name and face for a pseudonymous visitor id.
 // "Clara Neumann" is easier to follow through a list, a journey and the globe than "#7E93".
-// The name fits the country of the visitor, everything else is random and says nothing about
-// the real person. The same id always gives the same name and face. Ids rotate daily, and so
+// Name and face fit the country of the visitor, everything else is random and says nothing
+// about the real person. The same id always gives the same name and face. Ids rotate daily, and so
 // do they.
-// Faces: Open Peeps by Pablo Stanley (CC0), /images/plus/visitors/0.webp to 159.webp. The
-// first half goes with female names, the second half with male names.
+// Faces: Open Peeps by Pablo Stanley (CC0), /images/plus/visitors/<region>/, f0 to f23 for
+// female names and m0 to m23 for male names.
 import React from 'react'
 import classNames from 'classnames'
+import { faceUrl } from './visitor-faces'
 import { randomName } from './visitor-names'
-
-const FACES_PER_GENDER = 80
 
 // strong color (rings on the globe), soft color (behind the face)
 const COLORS: [string, string][] = [
@@ -47,9 +46,6 @@ function hash(text: string) {
 export function visitorIdentity(id: string, countryCode?: string | null) {
   const [color, softColor] = COLORS[hash(`color ${id}`) % COLORS.length]
   const gender = hash(`gender ${id}`) % 2 === 0 ? 'f' : 'm'
-  const face =
-    (hash(`face ${id}`) % FACES_PER_GENDER) +
-    (gender === 'm' ? FACES_PER_GENDER : 0)
   return {
     name: randomName(countryCode, gender, [
       hash(`first ${id}`),
@@ -57,20 +53,22 @@ export function visitorIdentity(id: string, countryCode?: string | null) {
     ]),
     color,
     softColor,
-    face: `/images/plus/visitors/${face}.webp`
+    face: faceUrl(countryCode, gender, hash(`face ${id}`))
   }
 }
 
 export function VisitorAvatar({
   id,
+  countryCode,
   online = false,
   size = 'md'
 }: {
   id: string
+  countryCode: string | null | undefined
   online?: boolean
   size?: 'sm' | 'md' | 'lg'
 }) {
-  const { softColor, face } = visitorIdentity(id)
+  const { softColor, face } = visitorIdentity(id, countryCode)
   return (
     <span
       className={classNames('relative shrink-0 inline-block', {

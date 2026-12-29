@@ -314,7 +314,11 @@ function Row({
         onClick={onOpen}
         className="group w-full text-left px-4 py-3 grid grid-cols-[auto_minmax(0,1fr)_auto] md:grid-cols-[auto_13rem_minmax(0,1fr)_7rem_auto] items-center gap-x-3 md:gap-x-4 gap-y-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-850"
       >
-        <VisitorAvatar id={visitor.id} online={visitor.online} />
+        <VisitorAvatar
+          id={visitor.id}
+          countryCode={visitor.country_code}
+          online={visitor.online}
+        />
 
         <span className="min-w-0">
           <span className="block truncate font-medium text-gray-900 dark:text-gray-100">

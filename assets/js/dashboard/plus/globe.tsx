@@ -485,7 +485,10 @@ function Globe({ onClose }: { onClose: () => void }) {
       for (const { visitor, event } of [...scene.current.present].reverse()) {
         const xy = project(visitor)
         if (!xy) continue
-        const { color, softColor, face } = visitorIdentity(visitor.id)
+        const { color, softColor, face } = visitorIdentity(
+          visitor.id,
+          visitor.country_code
+        )
         const chosen = visitor.key === scene.current.selected
         const r = chosen ? 24 : 17
         const phase = still ? 0.4 : (t / 1800 + (event.t % 7) / 7) % 1
@@ -759,7 +762,10 @@ function Globe({ onClose }: { onClose: () => void }) {
         {selectedVisitor ? (
           <div className="w-full md:w-96 rounded-lg bg-gray-900/90 ring-1 ring-white/10 p-4 text-sm">
             <div className="flex items-center gap-x-3">
-              <VisitorAvatar id={selectedVisitor.id} />
+              <VisitorAvatar
+                id={selectedVisitor.id}
+                countryCode={selectedVisitor.country_code}
+              />
               <div className="min-w-0 flex-1">
                 <p className="font-bold">
                   {
@@ -825,7 +831,11 @@ function Globe({ onClose }: { onClose: () => void }) {
                     onClick={() => select(event.v)}
                     className="w-full flex items-center gap-x-2.5 rounded-md px-2 py-1.5 text-left hover:bg-white/10"
                   >
-                    <VisitorAvatar id={visitor.id} size="sm" />
+                    <VisitorAvatar
+                      id={visitor.id}
+                      countryCode={visitor.country_code}
+                      size="sm"
+                    />
                     <span className="min-w-0 flex-1 truncate">
                       <span className="text-gray-400">
                         {flag(visitor.country_code)}{' '}

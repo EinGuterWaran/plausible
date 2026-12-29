@@ -19,6 +19,7 @@ defmodule PlausiblePlus.Visitors do
 
   alias Plausible.ClickhouseRepo
   alias Plausible.Stats.Base
+  alias Plausible.Stats.SQL.QueryBuilder
 
   @default_limit 25
   @max_limit 100
@@ -68,18 +69,21 @@ defmodule PlausiblePlus.Visitors do
   end
 
   defp visitors_query(site, query, goals) do
-    # Finished sessions have one row per state change and a sign, the state with the most
-    # events is the final one.
+    # Filters on pages, goals and properties are about events, for them the matching events are
+    # joined. A session has one row per state change, outdated states are cancelled by a row with
+    # sign -1: only the sum of the signs tells whether the current state matches the filters.
+    all = query |> Base.query_sessions() |> QueryBuilder.join_events_if_needed(query)
+
     sessions =
-      from(s in Base.query_sessions(query),
-        where: s.sign == 1,
+      from(s in all,
         group_by: [s.user_id, s.session_id],
+        having: fragment("sum(?) > 0", s.sign),
         select: %{
           user_id: s.user_id,
           session_id: s.session_id,
           start: fragment("min(?)", s.start),
           last_seen: fragment("max(?)", s.timestamp),
-          duration: fragment("argMax(?, ?)", s.duration, s.events),
+          duration: fragment("max(?)", s.duration),
           pageviews: fragment("argMax(?, ?)", s.pageviews, s.events),
           entry_page: fragment("argMax(?, ?)", s.entry_page, s.events),
           referrer_source: fragment("argMax(?, ?)", s.referrer_source, s.events),
