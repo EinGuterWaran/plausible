@@ -124,7 +124,15 @@ defmodule Plausible.Stats.Clickhouse do
 
     placeholder = empty_24h_visitors_hourly_intervals(sites, now)
 
-    base_query = base_24h_events_query(sites)
+    # Plausible Plus: leave out obvious bots
+    base_query =
+      sites
+      |> base_24h_events_query()
+      |> PlausiblePlus.Bots.exclude(
+        Enum.map(sites, & &1.id),
+        NaiveDateTime.add(now, -48, :hour),
+        now
+      )
 
     previous_query = visitors_24h_total(base_query, now, -48, -24)
 

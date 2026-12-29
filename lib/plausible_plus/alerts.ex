@@ -209,6 +209,7 @@ defmodule PlausiblePlus.Alerts do
         visitors: fragment("uniq(?)", e.user_id)
       }
     )
+    |> PlausiblePlus.Bots.exclude(ids, from_time, now)
     |> ClickhouseRepo.all()
     |> Enum.group_by(& &1.site_id)
     |> Map.new(fn {id, rows} -> {id, Map.new(rows, &{&1.hours_ago, &1})} end)
@@ -234,6 +235,7 @@ defmodule PlausiblePlus.Alerts do
         visitors: fragment("uniq(?)", e.user_id)
       }
     )
+    |> PlausiblePlus.Bots.exclude(ids, from_time, now)
     |> ClickhouseRepo.all()
     |> Enum.group_by(& &1.site_id)
     |> Map.new(fn {id, rows} -> {id, Map.new(rows, &{&1.days_ago, &1.visitors})} end)

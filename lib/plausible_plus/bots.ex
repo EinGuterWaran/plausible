@@ -1,0 +1,141 @@
+defmodule PlausiblePlus.Bots do
+  @moduledoc """
+  Plausible Plus: hides obvious bots from the stats of a site.
+
+  Plausible already drops bots that say so in their user agent. What is left are browsers in
+  data centers that pretend to be people. They open one page and never send anything again,
+  while the script reports time on page and scrolling for people, also when they leave.
+
+  A visit is an obvious bot when it
+
+    * consists of exactly one pageview, without any further event (engagement included),
+    * has no source (no referrer, no UTM source),
+    * and is older than 30 minutes, so that nobody who just arrived is judged.
+
+  Nothing is deleted: the visits are left out when stats are read. That works for the past as
+  well and can be switched off at any time. Imported data has no single visits and stays as is.
+  """
+
+  import Ecto.Query
+
+  alias Plausible.{ClickhouseRepo, Repo, Site}
+  alias Plausible.Stats.{Base, Query, Time}
+
+  @grace_minutes 30
+
+  @doc "Which of the given sites hide bots."
+  def enabled_ids([]), do: []
+
+  def enabled_ids(site_ids) do
+    %{rows: rows} =
+      Repo.query!("SELECT site_id FROM plausible_plus.bot_filter WHERE site_id = ANY($1)", [
+        site_ids
+      ])
+
+    List.flatten(rows)
+  end
+
+  def enabled?(%Site{id: id}), do: enabled_ids([id]) != []
+
+  def enable(site_ids) do
+    Repo.query!(
+      "INSERT INTO plausible_plus.bot_filter (site_id) SELECT unnest($1::bigint[]) ON CONFLICT DO NOTHING",
+      [site_ids]
+    )
+
+    :ok
+  end
+
+  def disable(site_ids) do
+    Repo.query!("DELETE FROM plausible_plus.bot_filter WHERE site_id = ANY($1)", [site_ids])
+    :ok
+  end
+
+  @doc "Called when a stats query is built, for single sites and for \"All sites\"."
+  def put_filter(%Query{} = query) do
+    struct!(query, plus_bot_site_ids: enabled_ids(query.consolidated_site_ids || [query.site_id]))
+  end
+
+  @doc "Extra WHERE condition for the events and the sessions table."
+  def where_condition(%Query{plus_bot_site_ids: []}), do: true
+
+  def where_condition(%Query{plus_bot_site_ids: ids} = query) do
+    {from, to} = Time.utc_boundaries(query)
+    not_a_bot(ids, from, to)
+  end
+
+  @doc "The same for queries outside of Plausible's query builder. Sites without the filter are not touched."
+  def exclude(ecto_query, site_ids, from, to) do
+    case enabled_ids(site_ids) do
+      [] -> ecto_query
+      ids -> where(ecto_query, ^not_a_bot(ids, from, to))
+    end
+  end
+
+  @doc "For raw SQL: `AND session_id NOT IN (...)`, or nothing. Uses the same time bounds as `exclude/4`."
+  def exclude_sql(site_id, from, to) do
+    if enabled_ids([site_id]) == [] do
+      ""
+    else
+      """
+      AND session_id NOT IN (
+        SELECT session_id FROM events_v2
+        WHERE site_id = #{site_id}
+          AND timestamp >= toDateTime('#{format(margin(from, -1))}', 'UTC')
+          AND timestamp <= toDateTime('#{format(margin(to, 1))}', 'UTC')
+        GROUP BY session_id
+        HAVING count() = 1 AND any(name) = 'pageview' AND any(referrer_source) = ''
+          AND max(timestamp) < toDateTime('#{format(settled())}', 'UTC')
+      )
+      """
+    end
+  end
+
+  defp not_a_bot(ids, from, to) do
+    dynamic([x], x.session_id not in subquery(bot_sessions(ids, from, to)))
+  end
+
+  # A day of margin on both sides: a visit at the edge of the period can have its other events
+  # outside of it.
+  defp bot_sessions(ids, from, to) do
+    from(e in "events_v2",
+      where: e.site_id in ^ids,
+      where: e.timestamp >= ^margin(from, -1) and e.timestamp <= ^margin(to, 1),
+      group_by: e.session_id,
+      having: fragment("count() = 1"),
+      having: fragment("any(?) = 'pageview'", e.name),
+      having: fragment("any(?) = ''", e.referrer_source),
+      having: fragment("max(?)", e.timestamp) < ^settled(),
+      select: e.session_id
+    )
+  end
+
+  @doc "How many visitors of the query look like bots, whether they are hidden or not."
+  def count(%Query{} = query) do
+    query = struct!(query, plus_bot_site_ids: [])
+    {from, to} = Time.utc_boundaries(query)
+    all = Base.query_sessions(query)
+    bots = where(all, [s], s.session_id in subquery(bot_sessions([query.site_id], from, to)))
+
+    [total, hidden] =
+      for q <- [all, bots] do
+        ClickhouseRepo.one(from(s in q, select: fragment("uniq(?)", s.user_id)))
+      end
+
+    %{visitors: total, bots: hidden}
+  end
+
+  defp settled do
+    NaiveDateTime.utc_now()
+    |> NaiveDateTime.add(-@grace_minutes, :minute)
+    |> NaiveDateTime.truncate(:second)
+  end
+
+  defp margin(%DateTime{} = time, days),
+    do: time |> DateTime.shift_zone!("Etc/UTC") |> DateTime.to_naive() |> margin(days)
+
+  defp margin(time, days),
+    do: time |> NaiveDateTime.add(days, :day) |> NaiveDateTime.truncate(:second)
+
+  defp format(naive), do: Calendar.strftime(naive, "%Y-%m-%d %H:%M:%S")
+end

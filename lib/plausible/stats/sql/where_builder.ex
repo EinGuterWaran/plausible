@@ -20,7 +20,12 @@ defmodule Plausible.Stats.SQL.WhereBuilder do
 
   @doc "Builds WHERE clause for a given Query against sessions or events table"
   def build(table, query) do
-    base_condition = filter_site_time_range(table, query)
+    # Plausible Plus: leave out obvious bots
+    base_condition =
+      dynamic(
+        [],
+        ^filter_site_time_range(table, query) and ^PlausiblePlus.Bots.where_condition(query)
+      )
 
     query.filters
     |> Enum.map(&add_filter(table, query, &1))

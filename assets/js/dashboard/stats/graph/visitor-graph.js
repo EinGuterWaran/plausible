@@ -21,6 +21,8 @@ import {
   AnnotationButton,
   confirmAndDelete
 } from '../../plus/annotations'
+// Plausible Plus: hide obvious bots
+import { BotsButton } from '../../plus/bots'
 // Plausible Plus: GitHub commits in the graph
 import { ChangesButton } from '../../plus/changes'
 
@@ -226,6 +228,7 @@ export default function VisitorGraph({ updateImportedDataInView }) {
                 disabled={!topStatData.with_imported_switch.togglable}
               />
             )}
+            <BotsButton />
             <ChangesButton />
             {!isRealtime && (
               <AnnotationButton

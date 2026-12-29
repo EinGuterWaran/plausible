@@ -27,6 +27,7 @@ defmodule PlausiblePlus.Mcp do
     "Access to Plausible Analytics (self-hosted, with Plausible Plus). Start with list_sites. " <>
       "Use overview_all_sites for a portfolio view, query_stats for anything detailed (it is the Plausible Stats API v2), " <>
       "run_funnel for conversion funnels, revenue for tracked revenue and list_changes for what was shipped and whether it moved the numbers. " <>
+      "Sites can hide obvious bots (switch in the dashboard), their numbers then leave them out, except for imported data. " <>
       "Visitors are unique per site, visits are sessions, bounce_rate is in percent, visit_duration in seconds."
   end
 
