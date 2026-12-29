@@ -64,6 +64,7 @@ const day = (iso: string) =>
 export function VisitorPanel({
   domain,
   id,
+  countryCode,
   date,
   onClose,
   onPrevious,
@@ -72,6 +73,8 @@ export function VisitorPanel({
   /** the site the visitor was on, in "All sites" one of its sites */
   domain: string
   id: string
+  /** as in the list, so that the name stays the same */
+  countryCode: string | null
   date: string
   onClose: () => void
   onPrevious?: () => void
@@ -79,7 +82,7 @@ export function VisitorPanel({
 }) {
   const [journey, setJourney] = useState<Journey | null>(null)
   const [failed, setFailed] = useState(false)
-  const { name } = visitorIdentity(id)
+  const { name } = visitorIdentity(id, countryCode)
 
   useEffect(() => {
     let cancelled = false
@@ -152,6 +155,10 @@ export function VisitorPanel({
                 </Fact>
               )}
             </ul>
+
+            <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+              Name and face are made up.
+            </p>
 
             {journey.visits.map((visit, i) => (
               <section key={i} className="mt-8">

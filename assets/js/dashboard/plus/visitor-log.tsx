@@ -278,6 +278,7 @@ export default function VisitorLog() {
         <VisitorPanel
           domain={site.domain}
           id={open.id}
+          countryCode={open.country_code}
           date={open.last_seen.slice(0, 10)}
           onClose={() => setOpenIndex(null)}
           onPrevious={
@@ -303,7 +304,7 @@ function Row({
   multipleDays: boolean
   onOpen: () => void
 }) {
-  const { name } = visitorIdentity(visitor.id)
+  const { name } = visitorIdentity(visitor.id, visitor.country_code)
   const place = visitor.city || visitor.country
 
   return (

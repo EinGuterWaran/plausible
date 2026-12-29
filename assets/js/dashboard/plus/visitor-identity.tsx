@@ -1,37 +1,35 @@
-// Plausible Plus: a friendly name and face for a pseudonymous visitor id.
-// "coral fox" is easier to follow through a list, a journey and the globe than "#7E93".
-// The same id always gives the same name and face. Ids rotate daily, and so do they. The
-// faces are random and say nothing about the real person.
-// Faces: Open Peeps by Pablo Stanley (CC0), /images/plus/visitors/0.webp to 159.webp
+// Plausible Plus: a made-up name and face for a pseudonymous visitor id.
+// "Clara Neumann" is easier to follow through a list, a journey and the globe than "#7E93".
+// The name fits the country of the visitor, everything else is random and says nothing about
+// the real person. The same id always gives the same name and face. Ids rotate daily, and so
+// do they.
+// Faces: Open Peeps by Pablo Stanley (CC0), /images/plus/visitors/0.webp to 159.webp. The
+// first half goes with female names, the second half with male names.
 import React from 'react'
 import classNames from 'classnames'
+import { randomName } from './visitor-names'
 
-const FACES = 160
+const FACES_PER_GENDER = 80
 
-// name, strong color (rings on the globe), soft color (behind the face)
-const COLORS: [string, string, string][] = [
-  ['coral', '#f87171', '#fcb8b8'],
-  ['amber', '#f59e0b', '#fbd08a'],
-  ['golden', '#eab308', '#f6dc84'],
-  ['lime', '#84cc16', '#c6e88f'],
-  ['emerald', '#10b981', '#8fdfc3'],
-  ['teal', '#14b8a6', '#8fdfd6'],
-  ['sky', '#38bdf8', '#a8e0fb'],
-  ['blue', '#3b82f6', '#a9c8fb'],
-  ['indigo', '#6366f1', '#bcbdf9'],
-  ['violet', '#8b5cf6', '#ceb9fb'],
-  ['pink', '#ec4899', '#f7b0d3'],
-  ['rose', '#fb7185', '#fdbfc9'],
-  ['mint', '#6ee7b7', '#bdf4de'],
-  ['peach', '#fdba74', '#fedfbe'],
-  ['lilac', '#c4b5fd', '#e2dbfe'],
-  ['silver', '#94a3b8', '#cdd4de']
+// strong color (rings on the globe), soft color (behind the face)
+const COLORS: [string, string][] = [
+  ['#f87171', '#fcb8b8'],
+  ['#f59e0b', '#fbd08a'],
+  ['#eab308', '#f6dc84'],
+  ['#84cc16', '#c6e88f'],
+  ['#10b981', '#8fdfc3'],
+  ['#14b8a6', '#8fdfd6'],
+  ['#38bdf8', '#a8e0fb'],
+  ['#3b82f6', '#a9c8fb'],
+  ['#6366f1', '#bcbdf9'],
+  ['#8b5cf6', '#ceb9fb'],
+  ['#ec4899', '#f7b0d3'],
+  ['#fb7185', '#fdbfc9'],
+  ['#6ee7b7', '#bdf4de'],
+  ['#fdba74', '#fedfbe'],
+  ['#c4b5fd', '#e2dbfe'],
+  ['#94a3b8', '#cdd4de']
 ]
-
-const ANIMALS =
-  'fox panda koala tiger lion frog penguin owl wolf bee butterfly turtle octopus crab dolphin whale otter sloth hedgehog badger flamingo parrot swan llama giraffe zebra rabbit bear mouse hamster cat dog raccoon kangaroo peacock lizard snail ladybug squid possum guanaco heron lynx moose beaver puffin walrus gecko falcon alpaca bison camel cheetah chipmunk crane donkey elk ferret finch gazelle goose ibex jackal jellyfish lemur lobster magpie marmot meerkat mole narwhal newt okapi ostrich panther pelican platypus porcupine quail robin salmon seahorse seal shrimp sparrow starfish stork tapir toucan wombat yak'.split(
-    ' '
-  )
 
 function hash(text: string) {
   let h = 2166136261
@@ -46,14 +44,17 @@ function hash(text: string) {
   return h >>> 0
 }
 
-export function visitorIdentity(id: string) {
-  const h = hash(id)
-  const [colorName, color, softColor] = COLORS[h % COLORS.length]
-  const animal = ANIMALS[Math.floor(h / COLORS.length) % ANIMALS.length]
-  // a second hash, so that not every "coral fox" has the same face
-  const face = hash(`face ${id}`) % FACES
+export function visitorIdentity(id: string, countryCode?: string | null) {
+  const [color, softColor] = COLORS[hash(`color ${id}`) % COLORS.length]
+  const gender = hash(`gender ${id}`) % 2 === 0 ? 'f' : 'm'
+  const face =
+    (hash(`face ${id}`) % FACES_PER_GENDER) +
+    (gender === 'm' ? FACES_PER_GENDER : 0)
   return {
-    name: `${colorName} ${animal}`,
+    name: randomName(countryCode, gender, [
+      hash(`first ${id}`),
+      hash(`last ${id}`)
+    ]),
     color,
     softColor,
     face: `/images/plus/visitors/${face}.webp`

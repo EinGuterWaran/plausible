@@ -762,7 +762,12 @@ function Globe({ onClose }: { onClose: () => void }) {
               <VisitorAvatar id={selectedVisitor.id} />
               <div className="min-w-0 flex-1">
                 <p className="font-bold">
-                  {visitorIdentity(selectedVisitor.id).name}
+                  {
+                    visitorIdentity(
+                      selectedVisitor.id,
+                      selectedVisitor.country_code
+                    ).name
+                  }
                 </p>
                 <p className="text-gray-400 truncate">
                   {[
@@ -869,6 +874,7 @@ function Globe({ onClose }: { onClose: () => void }) {
         <VisitorPanel
           domain={journey.site}
           id={journey.id}
+          countryCode={journey.country_code}
           date={new Date((selectedEvent?.t ?? time) * 1000)
             .toISOString()
             .slice(0, 10)}
