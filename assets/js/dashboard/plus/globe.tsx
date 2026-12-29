@@ -195,6 +195,17 @@ const STARS = Array.from({ length: 220 }, (_, i) => ({
   r: 0.4 + (i % 5) * 0.18
 }))
 
+const faceImages = new Map<string, HTMLImageElement>()
+function faceImage(src: string) {
+  let image = faceImages.get(src)
+  if (!image) {
+    image = new Image()
+    image.src = src
+    faceImages.set(src, image)
+  }
+  return image
+}
+
 /** Where the sun is overhead, good to about a degree. */
 export function sunPosition(unix: number): [number, number] {
   const days = unix / 86400 - 10957.5
@@ -471,14 +482,12 @@ function Globe({ onClose }: { onClose: () => void }) {
       }
 
       // who is here now, oldest first so that the newest are on top
-      context.textAlign = 'center'
-      context.textBaseline = 'middle'
       for (const { visitor, event } of [...scene.current.present].reverse()) {
         const xy = project(visitor)
         if (!xy) continue
-        const { color, emoji } = visitorIdentity(visitor.id)
+        const { color, softColor, face } = visitorIdentity(visitor.id)
         const chosen = visitor.key === scene.current.selected
-        const r = chosen ? 19 : 14
+        const r = chosen ? 24 : 17
         const phase = still ? 0.4 : (t / 1800 + (event.t % 7) / 7) % 1
 
         context.beginPath()
@@ -491,14 +500,18 @@ function Globe({ onClose }: { onClose: () => void }) {
 
         context.beginPath()
         context.arc(xy[0], xy[1], r, 0, 7)
-        context.fillStyle = '#18181b'
+        context.fillStyle = softColor
         context.fill()
+        const image = faceImage(face)
+        if (image.complete && image.naturalWidth > 0) {
+          context.save()
+          context.clip()
+          context.drawImage(image, xy[0] - r, xy[1] - r, r * 2, r * 2)
+          context.restore()
+        }
         context.lineWidth = 2
         context.strokeStyle = event.type === 'goal' ? '#22c55e' : color
         context.stroke()
-        context.fillStyle = '#fff'
-        context.font = `${chosen ? 20 : 15}px sans-serif`
-        context.fillText(emoji, xy[0], xy[1] + 1)
         hits.push({ key: visitor.key, x: xy[0], y: xy[1], r: r + 4 })
       }
 
