@@ -146,6 +146,16 @@ defmodule PlausibleWeb.Live.Sites do
             <PlausibleWeb.Plus.Components.SiteSort.dropdown sort={@plus_sort} />
           </div>
           <PlausibleWeb.Plus.Components.SiteSort.current_visitors count={@plus_current_visitors} />
+          <%!-- Plausible Plus: hide obvious bots --%>
+          <.live_component
+            :if={not is_nil(@current_team)}
+            module={PlausibleWeb.Plus.Live.BotFilter}
+            id="plus-bot-filter"
+            team={@current_team}
+            user={@current_user}
+            period={@plus_period}
+            label={@plus_label}
+          />
         </div>
         <PrimaDropdown.dropdown
           :if={@consolidated_view_cta_dismissed?}
@@ -1071,6 +1081,12 @@ defmodule PlausibleWeb.Live.Sites do
       |> assign_current_visitors()
 
     {:noreply, socket}
+  end
+
+  # Plausible Plus: bots were hidden or shown, all numbers change
+  def handle_info(:plus_bots_changed, socket) do
+    PlausiblePlus.SitePeriod.clear_cache()
+    {:noreply, load_sites(socket)}
   end
 
   # Plausible Plus: refresh the live numbers

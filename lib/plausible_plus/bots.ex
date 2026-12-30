@@ -13,7 +13,7 @@ defmodule PlausiblePlus.Bots do
     * and is older than 30 minutes, so that nobody who just arrived is judged.
 
   Nothing is deleted: the visits are left out when stats are read. That works for the past as
-  well and can be switched off at any time. Imported data has no single visits and stays as is.
+  well. It is on for every site unless it was switched off there. Imported data has no single visits and stays as is.
   """
 
   import Ecto.Query
@@ -24,33 +24,42 @@ defmodule PlausiblePlus.Bots do
 
   @grace_minutes 30
 
-  @doc "Which of the given sites hide bots."
+  @doc """
+  Which of the given sites hide bots. That is the default, sites can opt out.
+  """
   def enabled_ids([]), do: []
 
   def enabled_ids(site_ids) do
     %{rows: rows} =
-      Repo.query!("SELECT site_id FROM plausible_plus.bot_filter WHERE site_id = ANY($1)", [
-        site_ids
-      ])
+      Repo.query!(
+        "SELECT site_id, enabled FROM plausible_plus.bot_filter WHERE site_id = ANY($1)",
+        [site_ids]
+      )
 
-    List.flatten(rows)
+    choices = Map.new(rows, fn [id, enabled] -> {id, enabled} end)
+    default = default()
+    Enum.filter(site_ids, &Map.get(choices, &1, default))
   end
 
   def enabled?(%Site{id: id}), do: enabled_ids([id]) != []
 
-  def enable(site_ids) do
+  def enable(site_ids), do: save(site_ids, true)
+  def disable(site_ids), do: save(site_ids, false)
+
+  defp save(site_ids, enabled) do
     Repo.query!(
-      "INSERT INTO plausible_plus.bot_filter (site_id) SELECT unnest($1::bigint[]) ON CONFLICT DO NOTHING",
-      [site_ids]
+      """
+      INSERT INTO plausible_plus.bot_filter (site_id, enabled) SELECT unnest($1::bigint[]), $2
+      ON CONFLICT (site_id) DO UPDATE SET enabled = EXCLUDED.enabled
+      """,
+      [site_ids, enabled]
     )
 
     :ok
   end
 
-  def disable(site_ids) do
-    Repo.query!("DELETE FROM plausible_plus.bot_filter WHERE site_id = ANY($1)", [site_ids])
-    :ok
-  end
+  # off in tests: Plausible's own tests are full of visits with a single pageview
+  defp default, do: Application.get_env(:plausible, :plus_hide_bots_by_default, true)
 
   @doc "Called when a stats query is built, for single sites and for \"All sites\"."
   def put_filter(%Query{} = query) do
