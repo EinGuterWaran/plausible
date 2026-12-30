@@ -103,6 +103,12 @@ defmodule PlausibleWeb.Live.GoalSettings.List do
               <.pill :if={goal.currency} color={:indigo}>Revenue Goal ({goal.currency})</.pill>
             </.td>
             <.td actions height="h-16">
+              <%!-- Plausible Plus: goals that count for the conversion rate --%>
+              <.live_component
+                module={PlausibleWeb.Plus.Live.MainGoal}
+                id={"main-goal-component-#{goal.id}"}
+                goal={goal}
+              />
               <.edit_button
                 :if={!goal.currency || (goal.currency && @revenue_goals_enabled?)}
                 x-data
@@ -129,6 +135,7 @@ defmodule PlausibleWeb.Live.GoalSettings.List do
             </.td>
           </:tbody>
         </.table>
+        <PlausibleWeb.Plus.Live.MainGoal.hint />
       <% else %>
         <.no_search_results :if={@searching?} />
         <.empty_state :if={not @searching?} />

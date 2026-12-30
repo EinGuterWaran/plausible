@@ -92,9 +92,23 @@ defmodule PlausiblePlus.Mcp do
       ),
       tool(
         "list_goals",
-        "Goals of a site (page goals and custom event goals).",
+        "Goals of a site (page goals and custom event goals). main = marked to count for the conversion rate in list_changes; without any, all custom events count except 404.",
         %{"site" => %{"type" => "string"}},
         ["site"]
+      ),
+      tool(
+        "set_main_goals",
+        "Sets which goals count for the conversion rate in list_changes and \"What you shipped\" (the stars in Site settings → Goals). Replaces the current choice, an empty list goes back to the default. Needs editor access. Only change it when the user asks for it.",
+        %{
+          "site" => %{"type" => "string"},
+          "goals" => %{
+            "type" => "array",
+            "items" => %{"type" => "string"},
+            "maxItems" => 50,
+            "description" => "Goal names as in list_goals"
+          }
+        },
+        ["site", "goals"]
       ),
       tool("list_funnels", "Saved funnels of a site.", %{"site" => %{"type" => "string"}}, [
         "site"
@@ -280,18 +294,32 @@ defmodule PlausiblePlus.Mcp do
 
   def call(user, "list_goals", args) do
     with {:ok, site} <- site(user, args["site"]) do
+      goals = Plausible.Goals.for_site(site)
+      main = goals |> Enum.map(& &1.id) |> PlausiblePlus.MainGoals.ids()
+
       {:ok,
-       site
-       |> Plausible.Goals.for_site()
-       |> Enum.map(
+       Enum.map(
+         goals,
          &%{
            id: &1.id,
+           main: &1.id in main,
            name: Plausible.Goal.display_name(&1),
            type: if(&1.page_path, do: "page", else: "event"),
            page_path: &1.page_path,
            event_name: &1.event_name
          }
        )}
+    end
+  end
+
+  def call(user, "set_main_goals", args) do
+    with {:ok, site} <- site(user, args["site"], [:owner, :admin, :editor, :super_admin]),
+         names when is_list(names) <- args["goals"],
+         :ok <- PlausiblePlus.MainGoals.set(site, names) do
+      {:ok, %{site: site.domain, main_goals: names}}
+    else
+      {:error, _} = error -> error
+      _ -> {:error, "Parameter `goals` (list of goal names) is required"}
     end
   end
 
