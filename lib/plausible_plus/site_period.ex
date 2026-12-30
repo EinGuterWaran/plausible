@@ -218,6 +218,46 @@ defmodule PlausiblePlus.SitePeriod do
   def unit(period) when period in ["12mo", "all"], do: :month
   def unit(_), do: :day
 
+  # ---------- obvious bots ----------
+
+  @doc """
+  How many visitors of the selected range look like obvious bots, per site:
+  `%{site_id => %{visitors: n, bots: n}}`. The live ranges are not judged.
+  """
+  def bots(_sites, period) when period in ["realtime", "60m"], do: %{}
+
+  def bots(sites, period) do
+    sites
+    |> Task.async_stream(&{&1.id, site_bots(&1, period)},
+      max_concurrency: 4,
+      timeout: 30_000,
+      on_timeout: :kill_task
+    )
+    |> Enum.flat_map(fn
+      {:ok, pair} -> [pair]
+      _ -> []
+    end)
+    |> Map.new()
+  end
+
+  defp site_bots(site, period) do
+    range =
+      if period == "24h" do
+        {from, to, _} = window("24h")
+        {:datetime_range, from, to}
+      else
+        {from, to, _} = date_range(site, period)
+        {:date_range, from, to}
+      end
+
+    site
+    |> Plausible.Stats.QueryBuilder.build!(input_date_range: range, metrics: [:visitors])
+    |> PlausiblePlus.Bots.count()
+  end
+
+  @doc "Forget the numbers of this process, e.g. after bots were hidden or shown."
+  def clear_cache, do: Process.delete(:plus_site_period_cache)
+
   # ---------- per-site numbers through Plausible's stats engine ----------
 
   # Computed once per minute per LiveView process, because the cards, the
