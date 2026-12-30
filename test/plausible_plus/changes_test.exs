@@ -100,6 +100,44 @@ defmodule PlausiblePlus.ChangesTest do
     assert %{verdict: "up", good: false} = effect
   end
 
+  describe "conversion rate" do
+    defp conversion(goals) do
+      converted =
+        Map.new(-14..27, fn i ->
+          day = Date.add(@date, i)
+          {day, goals |> Map.values() |> Enum.map(&Map.get(&1, day, 0)) |> Enum.sum()}
+        end)
+
+      data =
+        per_day(fn _ -> 100 end, fn _ -> 100 end)
+        |> series()
+        |> Map.merge(%{converted: converted, goals: goals})
+
+      %{date: @date, pages: []}
+      |> Changes.effects(data, @today)
+      |> Enum.find(&(&1.metric == "conversion_rate"))
+    end
+
+    test "more conversions of a known goal are an effect" do
+      assert %{verdict: "up", good: true} =
+               conversion(%{"Signup" => per_day(noisy(10), noisy(20))})
+    end
+
+    test "a goal that is only tracked since the change is none" do
+      signup = per_day(noisy(10), noisy(10))
+      assert conversion(%{"Signup" => signup, "Seen" => per_day(fn _ -> 0 end, noisy(40))}) == nil
+
+      # also when it started a few days before
+      seen = per_day(fn i -> if i > -4, do: 40, else: 0 end, noisy(40))
+      assert conversion(%{"Signup" => signup, "Seen" => seen}) == nil
+    end
+
+    test "a handful of conversions says nothing" do
+      few = per_day(fn i -> if i == -13, do: 1, else: 0 end, &rem(&1, 2))
+      assert conversion(%{"Signup" => few}) == nil
+    end
+  end
+
   describe "rates on the same landing pages" do
     # `pages` are {visits before, rate before, visits after, rate after}, in percent
     defp with_landing(pages) do

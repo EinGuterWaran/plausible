@@ -54,6 +54,8 @@ Up to 6 pages per entry (wildcards `*` and `**` like goals), `"site"` for the wh
 
 Bounce and conversion rate are compared on the same landing pages (the 40 with the most visits, with at least 10 visits on both sides), because they also move when visitors just land on other pages. If only the mix of landing pages changed, the change gets no blame or credit. Imported stats and sites with too few visits per page fall back to the rate of the whole site.
 
+**Conversion rate:** the star next to a goal (Site settings → Goals, or the MCP tool set_main_goals) says which goals count (`PlausiblePlus.MainGoals`). Without a star all custom events count, except 404. There is no conversion rate for a change with fewer than 20 conversions, or when more than 20% of them come from goals that are only tracked since then.
+
 This is a before/after comparison, not proof.
 
 Only members of the team see commits, guests of a single site do not.
@@ -100,7 +102,7 @@ Create an API key in Plausible (Account settings → API keys). Then:
 - **Claude (web, desktop, app):** Settings → Connectors → Add custom connector, URL `https://<your plausible>/api/plus/mcp/<api key>`. The URL contains the key, treat it like a password.
 - **Claude Code:** `claude mcp add --transport http plausible https://<your plausible>/api/plus/mcp --header "Authorization: Bearer <api key>"`
 
-Tools: list_sites, overview_all_sites, query_stats (Stats API v2), current_visitors, list_goals, list_changes (what was shipped and what happened afterwards), list_funnels, run_funnel, save_funnel, revenue. Claude only sees the sites of the user who owns the key. Everything is read-only except save_funnel.
+Tools: list_sites, overview_all_sites, query_stats (Stats API v2), current_visitors, list_goals, list_changes (what was shipped and what happened afterwards), list_funnels, run_funnel, save_funnel, revenue. Claude only sees the sites of the user who owns the key. Everything is read-only except save_funnel, set_main_goals, add_annotation and post_to_slack.
 
 ## How it stays updatable
 

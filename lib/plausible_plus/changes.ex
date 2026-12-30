@@ -23,7 +23,7 @@ defmodule PlausiblePlus.Changes do
   """
 
   alias Plausible.Stats.{Query, QueryResult}
-  alias PlausiblePlus.{Github, Visitors}
+  alias PlausiblePlus.{Github, MainGoals}
   alias PlausiblePlus.Github.Classifier
 
   @before_days 14
@@ -43,6 +43,10 @@ defmodule PlausiblePlus.Changes do
   # landing pages compared for the rates, and the visits each needs before and after
   @landing_pages 40
   @min_landing_visits 10
+  # fewer conversions on both sides together say nothing
+  @min_conversions 20
+  # share of the conversions that may come from goals that are tracked only since the change
+  @max_new_goals 0.2
 
   # ---------- list ----------
 
@@ -138,6 +142,7 @@ defmodule PlausiblePlus.Changes do
         {:visitors, fn -> daily(site, range, ["visitors"], [], true) end},
         {:bounce_rate, fn -> daily(site, range, ["bounce_rate"], [], true) end},
         {:converted, fn -> converted(site, range) end},
+        {:goals, fn -> by_goal(site, range) end},
         {:landing, fn -> landing(site, range) end}
       ] ++
         Enum.map(pages, fn page ->
@@ -163,7 +168,30 @@ defmodule PlausiblePlus.Changes do
   end
 
   defp goal_names(site),
-    do: site |> Visitors.event_goals() |> Enum.map(&Plausible.Goal.display_name/1)
+    do: site |> MainGoals.for_site() |> Enum.map(&Plausible.Goal.display_name/1)
+
+  # visitors per goal and day
+  defp by_goal(site, {from, to}) do
+    case goal_names(site) do
+      [] ->
+        %{}
+
+      names ->
+        site
+        |> run(
+          [Date.to_iso8601(from), Date.to_iso8601(to)],
+          ["visitors"],
+          ["time:day", "event:goal"],
+          [["is", "event:goal", names]],
+          false,
+          10_000
+        )
+        |> Enum.group_by(fn {[_, goal], _} -> goal end, fn {[day, _], [n]} ->
+          {to_day(day), n}
+        end)
+        |> Map.new(fn {goal, days} -> {goal, Map.new(days)} end)
+    end
+  end
 
   # Rates per landing page and day: `%{"bounce_rate" => %{day => %{page => {n, hits}}}}`, of n
   # visits `hits` bounced, or of n visitors `hits` converted. Imported stats do not have this.
@@ -258,13 +286,33 @@ defmodule PlausiblePlus.Changes do
     {before_days, after_days} = windows(change, series.native_start, today)
     busy? = &(Map.get(series.visitors, &1, 0) >= @min_daily)
 
-    "conversion_rate"
-    |> rate(
-      Enum.filter(before_days, busy?),
-      Enum.filter(after_days, busy?),
-      &(Map.get(series.converted, &1, 0) / Map.get(series.visitors, &1) * 100)
-    )
-    |> on_same_pages(change, series, today)
+    if comparable_goals?(Map.get(series, :goals, %{}), before_days, after_days) do
+      "conversion_rate"
+      |> rate(
+        Enum.filter(before_days, busy?),
+        Enum.filter(after_days, busy?),
+        &(Map.get(series.converted, &1, 0) / Map.get(series.visitors, &1) * 100)
+      )
+      |> on_same_pages(change, series, today)
+    end
+  end
+
+  # A goal that was added around the change makes the rate jump, although nobody does more than
+  # before. Such a goal has nothing in the first half of the days before.
+  defp comparable_goals?(goals, before_days, after_days) do
+    first_half = Enum.take(before_days, div(length(before_days), 2))
+    count = fn days, range -> range |> Enum.map(&Map.get(days, &1, 0)) |> Enum.sum() end
+
+    {fresh, known} =
+      goals
+      |> Map.values()
+      |> Enum.split_with(&(count.(&1, first_half) == 0))
+
+    total = fn goals, range -> goals |> Enum.map(&count.(&1, range)) |> Enum.sum() end
+    later = total.(goals |> Map.values(), after_days)
+
+    total.(fresh ++ known, before_days) + later >= @min_conversions and
+      total.(fresh, after_days) <= later * @max_new_goals
   end
 
   defp page_effect(change, page, series, today) do
