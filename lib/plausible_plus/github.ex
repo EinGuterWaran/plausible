@@ -4,20 +4,22 @@ defmodule PlausiblePlus.Github do
 
   A team stores one read-only token (encrypted), every site can have several repositories.
   `PlausiblePlus.Workers.GithubSync` reads new commits every 15 minutes. Only messages,
-  authors, dates and the names of changed files are stored, never code.
+  authors, dates and the names of changed files are stored, never code. The only file that is
+  read is `plausible-pages.json`, which tells what file belongs to which pages.
   """
 
   require Logger
 
   alias Plausible.{Repo, Site}
   alias Plausible.Auth.TOTP.Vault
-  alias PlausiblePlus.Github.Client
+  alias PlausiblePlus.Github.{Classifier, Client}
   alias PlausiblePlus.Workers.GithubSync
 
   @history_days 120
   @max_repos_per_site 5
   # file lists need one request per commit, the rest follows with the next run
   @max_file_requests 200
+  @page_map_file "plausible-pages.json"
 
   # ---------- token ----------
 
@@ -184,7 +186,7 @@ defmodule PlausiblePlus.Github do
     %{rows: rows} =
       Repo.query!(
         """
-        SELECT r.repo, c.sha, c.message, c.author, c.bot, c.merge, c.shipped_at, c.files
+        SELECT r.repo, c.sha, c.message, c.author, c.bot, c.merge, c.shipped_at, c.files, r.page_map
         FROM plausible_plus.commits c
         JOIN plausible_plus.site_repos r ON r.id = c.site_repo_id
         WHERE r.site_id = $1 AND c.shipped_at >= $2 AND c.shipped_at <= $3
@@ -193,7 +195,7 @@ defmodule PlausiblePlus.Github do
         [site_id, from, to]
       )
 
-    Enum.map(rows, fn [repo, sha, message, author, bot, merge, shipped_at, files] ->
+    Enum.map(rows, fn [repo, sha, message, author, bot, merge, shipped_at, files, page_map] ->
       %{
         repo: repo,
         sha: sha,
@@ -202,7 +204,8 @@ defmodule PlausiblePlus.Github do
         bot: bot,
         merge: merge,
         shipped_at: shipped_at,
-        files: files
+        files: files,
+        page_map: page_map
       }
     end)
   end
@@ -314,13 +317,32 @@ defmodule PlausiblePlus.Github do
         )
       end
 
-      with :ok <- import_files(row, token) do
+      with :ok <- import_files(row, token),
+           :ok <- import_page_map(row, branch, token) do
         Repo.query!("UPDATE plausible_plus.site_repos SET head_sha = $2 WHERE id = $1", [
           row.id,
           head
         ])
 
         :ok
+      end
+    end
+  end
+
+  # A broken file is reported in the settings until it is fixed, the last good one stays in use.
+  defp import_page_map(row, branch, token) do
+    with {:ok, content} <- Client.file(row.repo, branch, @page_map_file, token) do
+      case if(content, do: Classifier.page_map(content), else: {:ok, nil}) do
+        {:ok, map} ->
+          Repo.query!("UPDATE plausible_plus.site_repos SET page_map = $2 WHERE id = $1", [
+            row.id,
+            map
+          ])
+
+          :ok
+
+        :error ->
+          {:error, :bad_page_map}
       end
     end
   end

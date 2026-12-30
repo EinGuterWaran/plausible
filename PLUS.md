@@ -34,11 +34,27 @@ This is Plausible Community Edition with a few extra features. Branch `plus` = l
 
 ### What you shipped
 
-**Setup:** an owner or admin adds one read-only GitHub token per team (fine-grained, permission "Contents: read"), stored encrypted. Each site gets up to 5 repositories, the matching ones are suggested, also for all other sites of the team at once. An Oban job reads new commits every 15 minutes (last 120 days on first connect). Stored are message, author, date and the names of changed files, never code.
+**Setup:** an owner or admin adds one read-only GitHub token per team (fine-grained, permission "Contents: read"), stored encrypted. Each site gets up to 5 repositories, the matching ones are suggested, also for all other sites of the team at once. An Oban job reads new commits every 15 minutes (last 120 days on first connect). Stored are message, author, date and the names of changed files, never code. The only file it reads is `plausible-pages.json` (see below).
 
 **What counts as a change:** all commits of a day are one change. Commits on a branch count from the day of the merge. Merges, bots, dependency updates, tests, CI, docs and formatting are left out (but listed in the details). File names are translated to pages for Next.js, SvelteKit, Astro, Nuxt and Markdown content (`PlausiblePlus.Github.Classifier`).
 
-**Effect:** up to 14 days before are compared with 7 or 14 full days after (`PlausiblePlus.Changes`): visitors, bounce rate, conversion rate and visitors of the changed pages. It is only called an effect when it is at least 15% and clearly outside the usual ups and downs (Welch's t of at least 3). A page has to move more than the rest of the site. If the number was already moving that way before the change, it is shown as a trend and not credited. If several changes within a week could explain the same movement of the whole site, only the strongest gets the credit. This is a before/after comparison, not proof.
+**Other projects** can say which file belongs to which pages, with a `plausible-pages.json` in the root of the repository. It is read with the next commit, also counts for past commits and wins over the built-in rules:
+
+```json
+{
+  "scripts/baby-pages.ts": ["/baby/**", "/en/baby/**"],
+  "scripts/layout.ts": "site",
+  "server/**": []
+}
+```
+
+Up to 6 pages per entry (wildcards `*` and `**` like goals), `"site"` for the whole site, `[]` for files that visitors never notice. The longest matching entry counts.
+
+**Effect:** up to 14 days before are compared with 7 or 14 full days after (`PlausiblePlus.Changes`): visitors, bounce rate, conversion rate and visitors of the changed pages. It is only called an effect when it is at least 15% and clearly outside the usual ups and downs (Welch's t of at least 3). A page has to move more than the rest of the site. If the number was already moving that way before the change, it is shown as a trend and not credited. If several changes within a week could explain the same movement of the whole site, only the strongest gets the credit. Neighbouring days (up to 3) whose t differs by less than 1 cannot be told apart and become one release, compared from before the first to after the last day.
+
+Bounce and conversion rate are compared on the same landing pages (the 40 with the most visits, with at least 10 visits on both sides), because they also move when visitors just land on other pages. If only the mix of landing pages changed, the change gets no blame or credit. Imported stats and sites with too few visits per page fall back to the rate of the whole site.
+
+This is a before/after comparison, not proof.
 
 Only members of the team see commits, guests of a single site do not.
 

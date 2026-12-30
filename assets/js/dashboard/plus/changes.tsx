@@ -29,6 +29,7 @@ type Verdict =
   | 'flat'
   | 'with_site'
   | 'trend'
+  | 'mix'
   | 'shared'
   | 'early'
   | 'too_early'
@@ -47,6 +48,8 @@ export type Effect = {
   /** full days since the change that were compared */
   days: number
   shared_with: string | null
+  /** a rate compared on the same landing pages instead of the whole site */
+  same_pages: boolean
 }
 
 type Commit = {
@@ -60,6 +63,8 @@ type Commit = {
 }
 
 export type Change = {
+  /** first day of a release over several days, `date` is the last one */
+  from: string
   date: string
   title: string
   pages: string[]
@@ -111,6 +116,9 @@ export function formatDay(date: string, long = false) {
     ...(long ? { year: 'numeric' } : {})
   })
 }
+
+const formatDays = ({ from, date }: Pick<Change, 'from' | 'date'>) =>
+  from === date ? formatDay(date) : formatRange(from, date)
 
 // ---------- data ----------
 
@@ -170,7 +178,7 @@ const where = (effect: Effect) =>
     ? 'on the whole site'
     : `on ${prettyPath(effect.scope)}`
 
-export const prettyPath = (path: string) => path.replace(/^\*\*\//, '…/')
+export const prettyPath = (path: string) => path.replace(/\*\*/g, '…')
 
 /** One plain sentence per effect. */
 function sentence(effect: Effect | null): string {
@@ -182,7 +190,7 @@ function sentence(effect: Effect | null): string {
       if (effect.metric !== 'visitors') {
         const name =
           effect.metric === 'bounce_rate' ? 'Bounce rate' : 'Conversion rate'
-        return `${name} ${effect.verdict} from ${effectValue(effect, effect.before)} to ${effectValue(effect, effect.after)}`
+        return `${name} ${effect.verdict} from ${effectValue(effect, effect.before)} to ${effectValue(effect, effect.after)}${effect.same_pages ? ' on the same landing pages' : ''}`
       }
       return `${change}% ${effect.verdict === 'up' ? 'more' : 'fewer'} visitors ${where(effect)}`
     case 'new':
@@ -199,6 +207,8 @@ function sentence(effect: Effect | null): string {
       return 'Moved only with the rest of the site'
     case 'trend':
       return `${METRICS[effect.metric]} already ${(effect.change ?? 0) < 0 ? 'falling' : 'rising'} before this change`
+    case 'mix':
+      return 'Visitors landed on other pages, the same pages did not change'
     case 'low_traffic':
       return 'Too few visitors to compare'
     case 'no_history':
@@ -365,7 +375,7 @@ export function ChangeLayer({
                   {changes.slice(0, 3).map((change) => (
                     <div key={change.date}>
                       <p className="text-gray-500 dark:text-gray-400">
-                        {formatDay(change.date)}
+                        {formatDays(change)}
                       </p>
                       <p className="font-medium text-gray-900 dark:text-gray-100 break-words">
                         {change.title}
@@ -537,7 +547,7 @@ export default function ChangesCard() {
               className="group w-full text-left px-4 py-3 grid grid-cols-1 md:grid-cols-[6.5rem_minmax(0,1fr)_minmax(0,20rem)_auto] items-baseline gap-x-4 gap-y-1 text-sm hover:bg-gray-50 dark:hover:bg-gray-850"
             >
               <span className="text-gray-500 dark:text-gray-400">
-                {formatDay(change.date)}
+                {formatDays(change)}
               </span>
               <span className="min-w-0 font-medium text-gray-900 dark:text-gray-100 break-words">
                 {change.title}
@@ -630,7 +640,9 @@ function ChangePanel({
     >
       <div className="px-6 pt-6 pb-10 text-sm">
         <p className="text-gray-500 dark:text-gray-400">
-          {formatDay(date, true)}
+          {data && data.from !== data.date
+            ? formatRange(data.from, data.date)
+            : formatDay(date, true)}
         </p>
         {isError && (
           <p className="mt-6 text-red-600 dark:text-red-400">
@@ -689,6 +701,7 @@ function Details({ change }: { change: ChangeDetails }) {
         <BeforeAfterChart
           dates={series.dates}
           values={values}
+          from={change.from}
           date={change.date}
           today={change.today}
         />
@@ -765,7 +778,8 @@ function Details({ change }: { change: ChangeDetails }) {
 
       <p className="mt-8 text-xs text-gray-500 dark:text-gray-400">
         Compares up to 14 days before with 7 or 14 full days after. A change
-        counts only when it is clearly larger than the usual ups and downs. That
+        counts only when it is clearly larger than the usual ups and downs.
+        Bounce and conversion rate are compared on the same landing pages. That
         makes a cause likely, it does not prove it.
       </p>
     </>
@@ -865,11 +879,13 @@ function Commits({ commits }: { commits: Commit[] }) {
 function BeforeAfterChart({
   dates,
   values,
+  from,
   date,
   today
 }: {
   dates: string[]
   values: number[]
+  from: string
   date: string
   today: string
 }) {
@@ -883,6 +899,8 @@ function BeforeAfterChart({
   const y = (v: number) => bottom - (v / max) * (bottom - top)
 
   const at = dates.indexOf(date)
+  // a release can take several days, they belong to neither side
+  const first = dates.indexOf(from)
   // today is not over yet
   const end =
     dates[dates.length - 1] === today ? dates.length - 1 : dates.length
@@ -890,7 +908,7 @@ function BeforeAfterChart({
     const part = values.slice(from, to)
     return part.length ? part.reduce((a, b) => a + b, 0) / part.length : null
   }
-  const before = mean(0, at)
+  const before = mean(0, first)
   const after = mean(at + 1, end)
   const points = values
     .slice(0, end)
@@ -904,6 +922,15 @@ function BeforeAfterChart({
       aria-label={`Visitors per day. Average before ${round(before ?? 0)}, after ${round(after ?? 0)}.`}
       className="mt-3 w-full"
     >
+      {first < at && (
+        <rect
+          x={x(first)}
+          y={top - 8}
+          width={x(at) - x(first)}
+          height={bottom - top + 8}
+          className="fill-gray-100 dark:fill-gray-800"
+        />
+      )}
       <line
         x1={x(at)}
         x2={x(at)}
@@ -919,10 +946,10 @@ function BeforeAfterChart({
         strokeLinejoin="round"
         className="stroke-indigo-300 dark:stroke-indigo-400/60"
       />
-      {before !== null && at > 1 && (
+      {before !== null && first > 1 && (
         <line
           x1={x(0)}
-          x2={x(at - 1)}
+          x2={x(first - 1)}
           y1={y(before)}
           y2={y(before)}
           strokeWidth="2"

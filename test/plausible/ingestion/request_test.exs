@@ -505,6 +505,18 @@ defmodule Plausible.Ingestion.RequestTest do
     assert {:error, _} = exceeding_read_limit
   end
 
+  # Plausible Plus
+  test "respects interactive parameter in the short form of the tracker" do
+    payload = %{name: "event", domain: "dummy.site", url: "https://dummy.site", i: false}
+
+    assert {:ok, request, _conn} =
+             build_conn(:post, "/api/events", payload)
+             |> put_req_header("user-agent", "Mozilla")
+             |> Request.build()
+
+    refute request.interactive?
+  end
+
   test "respects interactive parameter" do
     params = %{
       name: "pageview",

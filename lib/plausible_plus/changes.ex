@@ -13,6 +13,11 @@ defmodule PlausiblePlus.Changes do
   effect is high: 7 full days afterwards, a clear distance from the usual ups and downs
   (Welch's t of at least 3) and a change of at least 15%. When several changes in one week
   could explain the same movement of the whole site, only the strongest gets the credit.
+  Neighbouring days that explain it about equally well cannot be told apart: they become one
+  release, compared from before its first to after its last day.
+
+  Bounce and conversion rate depend a lot on where visitors land. They are compared on the same
+  landing pages, so new traffic to other pages does not look like a worse site ("mix").
   A movement that had already started in the days before a change is not credited to it.
   Everything else is reported as what it is: too early, not enough visitors or no clear change.
   """
@@ -32,6 +37,12 @@ defmodule PlausiblePlus.Changes do
   # one query per page
   @max_pages 24
   @cluster_days 7
+  # days whose t differs by less than this explain a movement equally well (1 is the noise of t)
+  @close_t 1.0
+  @max_release_days 3
+  # landing pages compared for the rates, and the visits each needs before and after
+  @landing_pages 40
+  @min_landing_visits 10
 
   # ---------- list ----------
 
@@ -51,21 +62,23 @@ defmodule PlausiblePlus.Changes do
     dates = Enum.map(changes, & &1.date)
 
     changes
+    |> releases(&effects(&1, series, today))
+    |> share_credit()
     |> Enum.map(fn change ->
-      effects = effects(change, series, today)
-
       Map.merge(change, %{
-        effects: effects,
+        headline: headline(change.effects),
         nearby:
-          Enum.count(
-            dates,
-            &(&1 != change.date and abs(Date.diff(&1, change.date)) <= @cluster_days)
-          )
+          Enum.count(dates, fn date ->
+            not within?(change, date) and
+              (abs(Date.diff(date, change.date)) <= @cluster_days or
+                 abs(Date.diff(date, change.from)) <= @cluster_days)
+          end)
       })
     end)
-    |> share_credit()
-    |> Enum.map(&Map.put(&1, :headline, headline(&1.effects)))
   end
+
+  defp within?(change, date),
+    do: Date.compare(date, change.from) != :lt and Date.compare(date, change.date) != :gt
 
   @doc "Days with commits, newest first. `commits` are the notable ones, `quiet` the rest."
   def days(site, from, to) do
@@ -84,19 +97,22 @@ defmodule PlausiblePlus.Changes do
     |> Enum.map(fn {date, commits} ->
       {notable, quiet} = Enum.split_with(commits, & &1.notable)
       notable = Enum.sort_by(notable, &weight/1)
-      pages = notable |> Enum.flat_map(& &1.pages) |> Enum.uniq()
 
       %{
+        # first day of the release, `date` is the last one
+        from: date,
         date: date,
         title: if(notable == [], do: nil, else: hd(notable).title),
         commits: notable,
         # merges only repeat the commits they contain
         quiet: Enum.reject(quiet, & &1.merge),
-        pages: Enum.take(pages, 6),
+        pages: pages(notable),
         site_wide: Enum.any?(notable, &(&1.scope == :site))
       }
     end)
   end
+
+  defp pages(commits), do: commits |> Enum.flat_map(& &1.pages) |> Enum.uniq() |> Enum.take(6)
 
   # the commit that names the day: features before fixes, then the biggest change
   defp weight(commit) do
@@ -121,7 +137,8 @@ defmodule PlausiblePlus.Changes do
       [
         {:visitors, fn -> daily(site, range, ["visitors"], [], true) end},
         {:bounce_rate, fn -> daily(site, range, ["bounce_rate"], [], true) end},
-        {:converted, fn -> converted(site, range) end}
+        {:converted, fn -> converted(site, range) end},
+        {:landing, fn -> landing(site, range) end}
       ] ++
         Enum.map(pages, fn page ->
           {{:page, page}, fn -> daily(site, range, ["visitors"], [page_filter(page)], false) end}
@@ -139,10 +156,65 @@ defmodule PlausiblePlus.Changes do
   end
 
   defp converted(site, range) do
-    case site |> Visitors.event_goals() |> Enum.map(&Plausible.Goal.display_name/1) do
+    case goal_names(site) do
       [] -> nil
       names -> daily(site, range, ["visitors"], [["is", "event:goal", names]], false)
     end
+  end
+
+  defp goal_names(site),
+    do: site |> Visitors.event_goals() |> Enum.map(&Plausible.Goal.display_name/1)
+
+  # Rates per landing page and day: `%{"bounce_rate" => %{day => %{page => {n, hits}}}}`, of n
+  # visits `hits` bounced, or of n visitors `hits` converted. Imported stats do not have this.
+  defp landing(site, {from, to}) do
+    range = [Date.to_iso8601(from), Date.to_iso8601(to)]
+
+    case run(site, range, ["visits"], ["visit:entry_page"], [], false, @landing_pages) do
+      [] ->
+        %{}
+
+      top ->
+        only = ["is", "visit:entry_page", Enum.map(top, fn {[page], _} -> page end)]
+
+        by_page = fn metrics, filters ->
+          run(
+            site,
+            range,
+            metrics,
+            ["time:day", "visit:entry_page"],
+            [only | filters],
+            false,
+            10_000
+          )
+        end
+
+        bounces =
+          for {[day, page], [visits, rate]} <- by_page.(["visits", "bounce_rate"], []),
+              do: {to_day(day), page, visits, visits * (rate || 0) / 100}
+
+        conversions =
+          case goal_names(site) do
+            [] ->
+              []
+
+            names ->
+              hits =
+                Map.new(by_page.(["visitors"], [["is", "event:goal", names]]), fn {key, [n]} ->
+                  {key, n}
+                end)
+
+              for {[day, page] = key, [visitors]} <- by_page.(["visitors"], []),
+                  do: {to_day(day), page, visitors, Map.get(hits, key, 0)}
+          end
+
+        %{"bounce_rate" => by_day(bounces), "conversion_rate" => by_day(conversions)}
+    end
+  end
+
+  defp by_day(rows) do
+    Enum.group_by(rows, &elem(&1, 0), fn {_, page, n, hits} -> {page, {n, hits}} end)
+    |> Map.new(fn {day, pages} -> {day, Map.new(pages)} end)
   end
 
   @doc false
@@ -150,49 +222,53 @@ defmodule PlausiblePlus.Changes do
     page_effects =
       change.pages
       |> Enum.filter(&Map.has_key?(series, {:page, &1}))
-      |> Enum.map(&page_effect(change.date, &1, series, today))
+      |> Enum.map(&page_effect(change, &1, series, today))
 
     site_effects =
       [
-        site_effect("visitors", change.date, series, today),
-        bounce_effect(change.date, series, today),
-        conversion_effect(change.date, series, today)
+        site_effect("visitors", change, series, today),
+        bounce_effect(change, series, today),
+        conversion_effect(change, series, today)
       ]
       |> Enum.reject(&is_nil/1)
 
     page_effects ++ site_effects
   end
 
-  defp site_effect(metric, date, series, today) do
-    windows = windows(date, series.start, today)
+  defp site_effect(metric, change, series, today) do
+    windows = windows(change, series.start, today)
     values = &Map.get(series.visitors, &1, 0)
     compare("site", metric, windows, values, &log(values.(&1)))
   end
 
-  defp bounce_effect(date, series, today) do
-    {before_days, after_days} = windows(date, series.start, today)
+  defp bounce_effect(change, series, today) do
+    {before_days, after_days} = windows(change, series.start, today)
     has? = &Map.has_key?(series.bounce_rate, &1)
     busy? = &(Map.get(series.visitors, &1, 0) >= @min_daily)
     pick = fn days -> Enum.filter(days, &(has?.(&1) and busy?.(&1))) end
-    rate("bounce_rate", pick.(before_days), pick.(after_days), &series.bounce_rate[&1])
+
+    "bounce_rate"
+    |> rate(pick.(before_days), pick.(after_days), &series.bounce_rate[&1])
+    |> on_same_pages(change, series, today)
   end
 
-  defp conversion_effect(_date, %{converted: nil}, _today), do: nil
+  defp conversion_effect(_change, %{converted: nil}, _today), do: nil
 
-  defp conversion_effect(date, series, today) do
-    {before_days, after_days} = windows(date, series.native_start, today)
+  defp conversion_effect(change, series, today) do
+    {before_days, after_days} = windows(change, series.native_start, today)
     busy? = &(Map.get(series.visitors, &1, 0) >= @min_daily)
 
-    rate(
-      "conversion_rate",
+    "conversion_rate"
+    |> rate(
       Enum.filter(before_days, busy?),
       Enum.filter(after_days, busy?),
       &(Map.get(series.converted, &1, 0) / Map.get(series.visitors, &1) * 100)
     )
+    |> on_same_pages(change, series, today)
   end
 
-  defp page_effect(date, page, series, today) do
-    windows = windows(date, series.native_start, today)
+  defp page_effect(change, page, series, today) do
+    windows = windows(change, series.native_start, today)
     visits = series[{:page, page}]
     values = &Map.get(visits, &1, 0)
     # share of the page against the rest of the site, so a good week for everything is no
@@ -205,11 +281,16 @@ defmodule PlausiblePlus.Changes do
   end
 
   @doc false
-  # The change day itself belongs to neither side, today is not over yet.
-  def windows(date, start, today) do
+  # The days of the change belong to neither side, today is not over yet.
+  def windows(%Date{} = date, start, today),
+    do: windows(%{from: date, date: date}, start, today)
+
+  def windows(%{date: date} = change, start, today) do
+    first = Map.get(change, :from, date)
+
     before_days =
       for i <- @before_days..1//-1,
-          day = Date.add(date, -i),
+          day = Date.add(first, -i),
           Date.compare(day, start) != :lt,
           do: day
 
@@ -296,13 +377,88 @@ defmodule PlausiblePlus.Changes do
     verdict =
       cond do
         length(before_days) < @min_before or length(after_days) < @min_after -> nil
-        abs(t) < @min_t or abs(change || 0) < @min_change -> "flat"
+        abs(t) < @min_t or not clear?(change, now) -> "flat"
         trend?(before_values, after_values) -> "trend"
         now > was -> "up"
         true -> "down"
       end
 
     if verdict, do: effect("site", metric, was, now, change, verdict, length(after_days), t)
+  end
+
+  # from 0% there is no change in percent
+  defp clear?(nil, now), do: now > 0
+  defp clear?(change, _now), do: abs(change) >= @min_change
+
+  # The rate of the whole site also moves when visitors land on other pages than before. So the
+  # same landing pages are compared: every day has the rate it would have if each page had kept
+  # its rate from before, what counts is the distance to that. Only pages with visits on both
+  # sides take part. Without enough of them the rate of the whole site has to do.
+  defp on_same_pages(nil, _change, _series, _today), do: nil
+
+  defp on_same_pages(effect, change, series, today) do
+    days = get_in(series, [Access.key(:landing, %{}), effect.metric]) || %{}
+    {before_days, after_days} = windows(change, series.native_start, today)
+    was = sum_pages(days, before_days)
+    now = sum_pages(days, after_days)
+
+    usual =
+      for {page, {n, hits}} <- was,
+          {later, _} = Map.get(now, page, {0, 0}),
+          n >= @min_landing_visits and later >= @min_landing_visits,
+          into: %{},
+          do: {page, hits / n}
+
+    {expected_before, distance_before} = distances(days, before_days, usual)
+    {expected_after, distance_after} = distances(days, after_days, usual)
+
+    if length(expected_before) < @min_before or length(expected_after) < @min_after do
+      effect
+    else
+      was = mean(expected_after)
+      now = was + mean(distance_after) - mean(distance_before)
+      change = if was > 0, do: round((now - was) / was * 100)
+      t = welch(distance_before, distance_after)
+
+      cond do
+        abs(t) >= @min_t and clear?(change, now) ->
+          verdict =
+            cond do
+              trend?(distance_before, distance_after) -> "trend"
+              now > was -> "up"
+              true -> "down"
+            end
+
+          "site"
+          |> effect(effect.metric, was, now, change, verdict, effect.days, t)
+          |> Map.put(:same_pages, true)
+
+        effect.verdict in ["up", "down"] ->
+          %{effect | verdict: "mix", good: false}
+
+        true ->
+          effect
+      end
+    end
+  end
+
+  defp sum_pages(days, range) do
+    for day <- range, {page, {n, hits}} <- Map.get(days, day, %{}), reduce: %{} do
+      acc -> Map.update(acc, page, {n, hits}, fn {a, b} -> {a + n, b + hits} end)
+    end
+  end
+
+  # per day with enough visits: the expected rate, and how far the real one is from it
+  defp distances(days, range, usual) do
+    for day <- range,
+        pages = days |> Map.get(day, %{}) |> Map.take(Map.keys(usual)),
+        n = pages |> Enum.map(fn {_, {n, _}} -> n end) |> Enum.sum(),
+        n >= @min_daily do
+      hits = pages |> Enum.map(fn {_, {_, hits}} -> hits end) |> Enum.sum()
+      expected = pages |> Enum.map(fn {page, {n, _}} -> n * usual[page] end) |> Enum.sum()
+      {expected / n * 100, (hits - expected) / n * 100}
+    end
+    |> Enum.unzip()
   end
 
   # Was the number already moving in this direction before the change, and did it afterwards go
@@ -335,34 +491,111 @@ defmodule PlausiblePlus.Changes do
       good: verdict == "new" or verdict == if(metric == "bounce_rate", do: "down", else: "up"),
       days: days,
       strength: Float.round(abs(t) / 1, 2),
-      shared_with: nil
+      shared_with: nil,
+      # a rate compared on the same landing pages instead of the whole site
+      same_pages: false
     }
+  end
+
+  # Neighbouring days that explain the same movement of the site about equally well become one
+  # release. The effect is calculated again, the days in between belong to neither side.
+  @doc false
+  def releases(changes, effects) do
+    changes = Enum.map(changes, &Map.put(&1, :effects, effects.(&1)))
+    by_date = Map.new(changes, &{&1.date, &1})
+
+    groups =
+      changes
+      |> claims()
+      |> Enum.sort_by(& &1.strength, :desc)
+      |> Enum.reduce({[], []}, fn claim, {owners, groups} ->
+        if taken?(owners, claim) do
+          {owners, groups}
+        else
+          group = neighbours(claim, by_date)
+          free? = Enum.all?(group, &(&1 not in List.flatten(groups)))
+          {[claim | owners], if(length(group) > 1 and free?, do: [group | groups], else: groups)}
+        end
+      end)
+      |> elem(1)
+
+    merged =
+      for group <- groups do
+        change = group |> Enum.map(&by_date[&1]) |> merge()
+        Map.put(change, :effects, effects.(change))
+      end
+
+    grouped = List.flatten(groups)
+
+    changes
+    |> Enum.reject(&(&1.date in grouped))
+    |> Enum.concat(merged)
+    |> Enum.sort_by(& &1.date, {:desc, Date})
+  end
+
+  defp neighbours(claim, by_date) do
+    close = fn date ->
+      Enum.any?(
+        (by_date[date] || %{effects: []}).effects,
+        &(&1.scope == "site" and {&1.metric, &1.verdict} == claim.key and
+            claim.strength - &1.strength < @close_t)
+      )
+    end
+
+    walk = fn step ->
+      Stream.iterate(Date.add(claim.date, step), &Date.add(&1, step))
+      |> Enum.take_while(close)
+    end
+
+    # the days closest to the strongest one
+    [claim.date | walk.(-1) ++ walk.(1)]
+    |> Enum.sort_by(&abs(Date.diff(&1, claim.date)))
+    |> Enum.take(@max_release_days)
+    |> Enum.sort(Date)
+  end
+
+  defp merge(changes) do
+    commits = changes |> Enum.flat_map(& &1.commits) |> Enum.sort_by(&weight/1)
+
+    %{
+      from: hd(changes).date,
+      date: List.last(changes).date,
+      title: hd(commits).title,
+      commits: commits,
+      quiet: Enum.flat_map(changes, & &1.quiet),
+      pages: pages(commits),
+      site_wide: Enum.any?(changes, & &1.site_wide)
+    }
+  end
+
+  # what each change would like to be credited for
+  defp claims(changes) do
+    for change <- changes,
+        effect <- change.effects,
+        effect.scope == "site" and effect.verdict in ["up", "down"],
+        do: %{
+          date: change.date,
+          key: {effect.metric, effect.verdict},
+          strength: effect.strength
+        }
+  end
+
+  defp taken?(owners, claim) do
+    Enum.any?(
+      owners,
+      &(&1.key == claim.key and abs(Date.diff(&1.date, claim.date)) <= @cluster_days)
+    )
   end
 
   # Several changes within a week that all claim the same movement of the whole site: the one
   # with the clearest before/after keeps it, the others point to it.
   defp share_credit(changes) do
-    claims =
-      for change <- changes,
-          effect <- change.effects,
-          effect.scope == "site" and effect.verdict in ["up", "down"],
-          do: %{
-            date: change.date,
-            key: {effect.metric, effect.verdict},
-            strength: effect.strength
-          }
-
     owners =
-      claims
+      changes
+      |> claims()
       |> Enum.sort_by(& &1.strength, :desc)
       |> Enum.reduce([], fn claim, owners ->
-        taken? =
-          Enum.any?(
-            owners,
-            &(&1.key == claim.key and abs(Date.diff(&1.date, claim.date)) <= @cluster_days)
-          )
-
-        if taken?, do: owners, else: [claim | owners]
+        if taken?(owners, claim), do: owners, else: [claim | owners]
       end)
 
     Enum.map(changes, fn change ->
@@ -396,7 +629,8 @@ defmodule PlausiblePlus.Changes do
       "early" => 2,
       "too_early" => 2,
       "shared" => 3,
-      "trend" => 3
+      "trend" => 3,
+      "mix" => 3
     }
 
     Enum.min_by(
@@ -414,18 +648,24 @@ defmodule PlausiblePlus.Changes do
   def details(site, %Date{} = date) do
     today = today(site)
 
-    case days(site, date, date) do
-      [%{commits: [_ | _]} = change] ->
-        from = Enum.max([Date.add(date, -@before_days), stats_start(site) || date], Date)
-        to = Enum.min([Date.add(date, @max_after), today], Date)
+    # in the context of its neighbours, so list and details agree
+    reach = @cluster_days + @max_release_days
+    near = days(site, Date.add(date, -reach), Date.add(date, reach))
+    near = Enum.filter(near, &(&1.commits != []))
+
+    case site |> with_effects(near, today) |> Enum.find(&within?(&1, date)) do
+      nil ->
+        nil
+
+      change ->
+        from =
+          Enum.max([Date.add(change.from, -@before_days), stats_start(site) || change.from], Date)
+
+        to = Enum.min([Date.add(change.date, @max_after), today], Date)
         series = series(site, [change], today)
-        # recalculated in the context of its neighbours, so list and details agree
-        near = days(site, Date.add(date, -@cluster_days), Date.add(date, @cluster_days))
-        near = Enum.filter(near, &(&1.commits != []))
-        full = site |> with_effects(near, today) |> Enum.find(&(&1.date == date))
         range = from |> Date.range(to) |> Enum.to_list()
 
-        full
+        change
         |> Map.put(:today, today)
         |> Map.put(:series, %{
           dates: range,
@@ -435,17 +675,14 @@ defmodule PlausiblePlus.Changes do
               %{page: page, values: Enum.map(range, &Map.get(data, &1, 0))}
             end
         })
-        |> Map.put(:sources, shifts(site, date, today, "visit:source"))
-        |> Map.put(:top_pages, shifts(site, date, today, "event:page"))
-
-      _ ->
-        nil
+        |> Map.put(:sources, shifts(site, change, today, "visit:source"))
+        |> Map.put(:top_pages, shifts(site, change, today, "event:page"))
     end
   end
 
   # Visitors per day before and after, for the values that moved most
-  defp shifts(site, date, today, dimension) do
-    {before_days, after_days} = windows(date, native_start(site) || date, today)
+  defp shifts(site, change, today, dimension) do
+    {before_days, after_days} = windows(change, native_start(site) || change.from, today)
 
     if length(before_days) < 3 or length(after_days) < 3 do
       []
@@ -502,20 +739,22 @@ defmodule PlausiblePlus.Changes do
     site
     |> run([Date.to_iso8601(from), Date.to_iso8601(to)], metrics, ["time:day"], filters, imports?)
     |> Enum.reject(fn {_, [value]} -> is_nil(value) end)
-    |> Map.new(fn {[day], [value]} -> {Date.from_iso8601!(String.slice(day, 0, 10)), value} end)
+    |> Map.new(fn {[day], [value]} -> {to_day(day), value} end)
   end
 
-  defp run(site, range, metrics, dimensions, filters, imports?) do
+  defp to_day(day), do: day |> String.slice(0, 10) |> Date.from_iso8601!()
+
+  defp run(site, range, metrics, dimensions, filters, imports?, limit \\ 1000) do
     params = %{
       "site_id" => site.domain,
       "metrics" => metrics,
       "date_range" => range,
       "dimensions" => dimensions,
       # the default order (time, then metric) fails for rates of sites with imported stats
-      "order_by" => if(dimensions == ["time:day"], do: [["time:day", "asc"]]),
+      "order_by" => if(hd(dimensions) == "time:day", do: [["time:day", "asc"]]),
       "filters" => filters,
       "include" => %{"imports" => imports?},
-      "pagination" => %{"limit" => 1000}
+      "pagination" => %{"limit" => limit}
     }
 
     params = Map.reject(params, fn {_, value} -> is_nil(value) end)

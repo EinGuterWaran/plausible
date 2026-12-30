@@ -78,6 +78,62 @@ defmodule PlausibleWeb.Plus.ChangesControllerTest do
     assert length(details["series"]["dates"]) == length(details["series"]["site"])
   end
 
+  test "new landing pages with a high bounce rate are no worse site, neighbouring days are one release",
+       %{conn: conn, site: site} do
+    today = Date.utc_today()
+
+    # the home page has ups and downs and always sends an event, the new blog posts never do
+    events =
+      for days_ago <- 1..30,
+          {page, visitors} <- [
+            {"/", 10 + rem(days_ago * 7, 23)},
+            {"/blog/post", if(days_ago < 15, do: 3 + rem(days_ago * 11, 37), else: 0)}
+          ],
+          i <- 1..visitors//1,
+          name <- if(page == "/", do: ["pageview", "API"], else: ["pageview"]) do
+        build(:event,
+          name: name,
+          user_id: days_ago * 1000 + i + if(page == "/", do: 0, else: 500),
+          pathname: page,
+          timestamp: NaiveDateTime.new!(Date.add(today, -days_ago), Time.new!(12, i, 0))
+        )
+      end
+
+    site
+    |> Ecto.Changeset.change(native_stats_start_at: ~N[2020-01-01 00:00:00])
+    |> Plausible.Repo.update!()
+
+    insert(:goal, site: site, event_name: "API")
+    populate_stats(site, events)
+    add_commit(site, 16, "Blog", ["scripts/blog.ts", "lib/x.js"])
+    add_commit(site, 15, "Blog images", ["lib/y.js"])
+
+    Plausible.Repo.query!("UPDATE plausible_plus.site_repos SET page_map = $1", [
+      %{"scripts/blog.ts" => ["/blog/**"]}
+    ])
+
+    assert %{"changes" => changes} =
+             conn
+             |> get("/api/stats/#{site.domain}/plus-changes?period=day")
+             |> json_response(200)
+
+    assert [%{"from" => from, "date" => date, "commits" => [_, _]} = release] = changes
+    assert from == Date.to_iso8601(Date.add(today, -16))
+    assert date == Date.to_iso8601(Date.add(today, -15))
+
+    verdicts = Map.new(release["effects"], &{{&1["scope"], &1["metric"]}, &1["verdict"]})
+    assert verdicts[{"/blog/**", "visitors"}] == "new"
+    assert verdicts[{"site", "visitors"}] == "up"
+    assert verdicts[{"site", "bounce_rate"}] == "mix"
+    assert verdicts[{"site", "conversion_rate"}] == "mix"
+
+    # the first day opens the release too
+    assert %{"date" => ^date, "from" => ^from} =
+             conn
+             |> get("/api/stats/#{site.domain}/plus-changes/#{from}")
+             |> json_response(200)
+  end
+
   test "works for a site with imported stats", %{conn: conn, site: site} do
     today = Date.utc_today()
 

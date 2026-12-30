@@ -57,6 +57,7 @@ defmodule PlausibleWeb.Plus.ChangesController do
 
   defp present(change) do
     %{
+      from: change.from,
       date: change.date,
       title: change.title,
       pages: change.pages,
