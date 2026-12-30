@@ -100,6 +100,129 @@ defmodule PlausiblePlus.ChangesTest do
     assert %{verdict: "up", good: false} = effect
   end
 
+  describe "rates on the same landing pages" do
+    # `pages` are {visits before, rate before, visits after, rate after}, in percent
+    defp with_landing(pages) do
+      landing =
+        Map.new(-14..27, fn i ->
+          {Date.add(@date, i),
+           for {page, {n0, r0, n1, r1}} <- pages,
+               {n, r} = if(i < 0, do: {n0, r0}, else: {n1, r1}),
+               n > 0,
+               into: %{} do
+             {page, {n, n * (r + rem(abs(i), 3)) / 100}}
+           end}
+        end)
+
+      rates =
+        Map.new(landing, fn {day, pages} ->
+          {n, hits} =
+            Enum.reduce(pages, {0, 0}, fn {_, {n, h}}, {a, b} -> {a + n, b + h} end)
+
+          {day, hits / n * 100}
+        end)
+
+      per_day(fn _ -> 100 end, fn _ -> 100 end)
+      |> series()
+      |> Map.merge(%{bounce_rate: rates, landing: %{"bounce_rate" => landing}})
+    end
+
+    defp bounce(pages) do
+      %{date: @date, pages: []}
+      |> Changes.effects(with_landing(pages), @today)
+      |> Enum.find(&(&1.metric == "bounce_rate"))
+    end
+
+    test "visitors on new pages are no change of the site" do
+      assert %{verdict: "mix", good: false, same_pages: false} =
+               bounce(%{"/" => {80, 2, 80, 2}, "/new" => {0, 0, 60, 80}})
+    end
+
+    test "more visits to a page that always had a high rate are no change either" do
+      assert %{verdict: "mix"} = bounce(%{"/" => {80, 2, 80, 2}, "/blog" => {5, 80, 60, 80}})
+    end
+
+    test "a page that got worse is found, also when new pages hide it" do
+      assert %{verdict: "up", good: false, same_pages: true, before: before, after: later} =
+               bounce(%{"/" => {80, 20, 80, 50}, "/new" => {0, 0, 80, 0}})
+
+      assert_in_delta before, 21, 0.5
+      assert_in_delta later, 51, 0.5
+    end
+
+    test "without comparable pages the rate of the whole site counts" do
+      assert %{verdict: "up", same_pages: false} =
+               bounce(%{"/old" => {80, 20, 0, 0}, "/new" => {0, 0, 80, 60}})
+    end
+  end
+
+  describe "releases" do
+    defp change(day, commits) do
+      %{
+        from: day,
+        date: day,
+        title: hd(commits),
+        commits: Enum.map(commits, &%{title: &1, type: nil, files: [], pages: ["/#{&1}"]}),
+        quiet: [],
+        pages: [],
+        site_wide: false
+      }
+    end
+
+    defp releases(strengths) do
+      strengths
+      |> Enum.map(fn {day, _} -> change(day, ["c#{day.day}"]) end)
+      |> Changes.releases(fn change ->
+        t = if change.from == change.date, do: strengths[change.date], else: 9.0
+
+        [
+          %{
+            scope: "site",
+            metric: "visitors",
+            verdict: if(t >= 3, do: "up", else: "flat"),
+            strength: t
+          }
+        ]
+      end)
+      |> Enum.map(&{&1.from.day, &1.date.day})
+    end
+
+    test "neighbouring days that explain a movement equally well are one release" do
+      assert releases(%{
+               ~D[2026-11-27] => 5.7,
+               ~D[2026-11-28] => 7.0,
+               ~D[2026-11-29] => 7.7,
+               ~D[2026-11-30] => 6.3
+             }) == [{30, 30}, {28, 29}, {27, 27}]
+    end
+
+    test "not across a gap, and at most three days" do
+      assert releases(%{~D[2026-11-26] => 7.5, ~D[2026-11-28] => 7.7}) == [{28, 28}, {26, 26}]
+
+      assert [_, _, _] =
+               releases(Map.new(20..24, &{Date.new!(2026, 11, &1), 7.0 + &1 / 100}))
+    end
+
+    test "commits and pages are combined" do
+      changes = [change(~D[2026-11-29], ["b"]), change(~D[2026-11-28], ["a"])]
+
+      effects = fn _ ->
+        [%{scope: "site", metric: "visitors", verdict: "up", strength: 5.0}]
+      end
+
+      assert [%{from: ~D[2026-11-28], date: ~D[2026-11-29], commits: [_, _], pages: ["/a", "/b"]}] =
+               Changes.releases(changes, effects)
+    end
+
+    test "the days of a release belong to neither side" do
+      {before_days, after_days} =
+        Changes.windows(%{from: ~D[2026-11-28], date: @date}, ~D[2026-01-01], @today)
+
+      assert List.last(before_days) == ~D[2026-11-27]
+      assert hd(after_days) == ~D[2026-12-02]
+    end
+  end
+
   test "windows leave out the day itself and today, and compare whole weeks" do
     {before_days, after_days} = Changes.windows(@date, ~D[2026-01-01], Date.add(@date, 11))
     assert length(before_days) == 14

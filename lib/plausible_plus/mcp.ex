@@ -79,7 +79,9 @@ defmodule PlausiblePlus.Mcp do
         "What was shipped (GitHub commits per day, only sites with a connected repository) and what happened afterwards: " <>
           "visitors, bounce rate and conversion rate of the site and visitors of the changed pages, before vs. after. " <>
           "Verdicts: up, down and new are clear effects; flat = no clear change; with_site = the page only moved with the whole site; trend = the number was already moving this way before the change; " <>
+          "mix = the rate only moved because visitors landed on other pages, on the same landing pages it did not; " <>
           "shared = another change within a week explains it better (see shared_with); early and too_early = fewer than 7 full days; " <>
+          "from before date = days that cannot be told apart, taken as one release; same_pages = the rate is compared on the same landing pages; " <>
           "low_traffic and no_history = not enough data. It is a before/after comparison, not proof of cause.",
         %{
           "site" => %{"type" => "string", "description" => "Domain"},
@@ -355,6 +357,7 @@ defmodule PlausiblePlus.Mcp do
          changes:
            Enum.map(result.changes, fn change ->
              %{
+               from: change.from,
                date: change.date,
                commits: Enum.map(change.commits, & &1.title),
                pages: change.pages,

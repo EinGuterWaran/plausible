@@ -64,6 +64,16 @@ defmodule PlausiblePlus.Github.Client do
     end
   end
 
+  @doc "Content of one file of the branch, nil when there is none."
+  def file(name, branch, path, token) do
+    case get("/repos/#{name}/contents/#{path}?ref=#{URI.encode_www_form(branch)}", token) do
+      {:ok, %{"content" => content}} -> {:ok, Base.decode64!(content, ignore: :whitespace)}
+      {:ok, _} -> {:ok, nil}
+      {:error, :not_found} -> {:ok, nil}
+      error -> error
+    end
+  end
+
   defp pages(path, token, max, page \\ 1) do
     with {:ok, list} when is_list(list) <- get("#{path}&page=#{page}", token) do
       if length(list) == 100 and page < max do
@@ -108,5 +118,9 @@ defmodule PlausiblePlus.Github.Client do
   def message(:not_found), do: "Repository not found, or the token has no access to it."
   def message(:rate_limited), do: "GitHub's rate limit is reached. Trying again later."
   def message(:empty), do: "The repository has no commits yet."
+
+  def message(:bad_page_map),
+    do: "plausible-pages.json could not be read. It has to map file names to lists of pages."
+
   def message(_), do: "GitHub could not be reached. Trying again later."
 end

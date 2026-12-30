@@ -264,7 +264,8 @@ defmodule Plausible.Ingestion.Request do
   end
 
   defp put_interactive(changeset, %{} = request_body) do
-    case request_body["i"] || request_body["interactive"] do
+    # Plausible Plus: `||` would skip the `i: false` of the tracker
+    case Map.get(request_body, "i", request_body["interactive"]) do
       interactive? when is_boolean(interactive?) ->
         Changeset.put_change(changeset, :interactive?, interactive?)
 

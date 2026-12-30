@@ -53,15 +53,23 @@ defmodule PlausiblePlus.GithubTest do
         [site.id]
       )
 
-      stub(@mock, :get, fn "https://api.github.com/repos/ada/site/commits" <> rest, headers ->
+      stub(@mock, :get, fn "https://api.github.com/repos/ada/site/" <> rest, headers ->
         # no token, no authorization header
         refute List.keymember?(headers, "authorization", 0)
 
         body =
           case rest do
-            "?per_page=1&sha=main" -> [%{"sha" => "a1"}]
-            "?per_page=100" <> _ -> [commit("a1", [], iso(-1), "feat: New pricing (#3)")]
-            "/a1" -> %{"files" => [%{"filename" => "src/app/pricing/page.tsx"}]}
+            "commits?per_page=1&sha=main" ->
+              [%{"sha" => "a1"}]
+
+            "commits?per_page=100" <> _ ->
+              [commit("a1", [], iso(-1), "feat: New pricing (#3)")]
+
+            "commits/a1" ->
+              %{"files" => [%{"filename" => "src/app/pricing/page.tsx"}]}
+
+            "contents/plausible-pages.json?ref=main" ->
+              %{"content" => Base.encode64(~s({"scripts/a.ts": ["/a/**"]})) <> "\n"}
           end
 
         {:ok, %Finch.Response{status: 200, body: body, headers: []}}
@@ -71,6 +79,8 @@ defmodule PlausiblePlus.GithubTest do
 
       assert [%{repo: "ada/site", files: ["src/app/pricing/page.tsx"]} = stored] =
                Github.commits(site, ~N[2020-01-01 00:00:00], ~N[2100-01-01 00:00:00])
+
+      assert stored.page_map == %{"scripts/a.ts" => ["/a/**"]}
 
       assert %{title: "New pricing", notable: true, pages: ["/pricing"]} =
                Classifier.classify(stored)
@@ -87,6 +97,30 @@ defmodule PlausiblePlus.GithubTest do
       )
 
       Github.sync(site.id)
+    end
+
+    test "a broken page map is reported" do
+      site = new_site()
+
+      Repo.query!(
+        "INSERT INTO plausible_plus.site_repos (site_id, repo, branch) VALUES ($1, 'ada/site', 'main')",
+        [site.id]
+      )
+
+      stub(@mock, :get, fn "https://api.github.com/repos/ada/site/" <> rest, _ ->
+        body =
+          case rest do
+            "commits?per_page=1&sha=main" -> [%{"sha" => "a1"}]
+            "commits?per_page=100" <> _ -> [commit("a1", [], iso(-1))]
+            "commits/a1" -> %{"files" => []}
+            "contents/" <> _ -> %{"content" => Base.encode64("{oops")}
+          end
+
+        {:ok, %Finch.Response{status: 200, body: body, headers: []}}
+      end)
+
+      Github.sync(site.id)
+      assert [%{error: "plausible-pages.json" <> _}] = Github.repos(site)
     end
 
     test "a problem is stored for the settings page" do
@@ -184,6 +218,37 @@ defmodule PlausiblePlus.GithubTest do
       refute notable?.(%{message: "Add search", merge: true})
       refute notable?.(%{message: "Add search", bot: true})
       refute notable?.(%{message: "Add tests", files: ["test/a.js", "README.md"]})
+    end
+
+    test "a page map wins over the rules" do
+      {:ok, map} =
+        Classifier.page_map(~s({
+          "scripts/*.ts": "site",
+          "scripts/baby.ts": ["/baby/**", "/en/baby/**", "/ja/baby/**"],
+          "server/**": []
+        }))
+
+      assert Classifier.target("scripts/baby.ts", map) ==
+               {:pages, ["/baby/**", "/en/baby/**", "/ja/baby/**"]}
+
+      assert Classifier.target("scripts/seo.ts", map) == :site
+      # "*" stays in the folder, without an entry the rules decide
+      assert Classifier.target("scripts/lib/x.ts", map) == :none
+      assert Classifier.target("server/src/a.ts", map) == :none
+      assert Classifier.target("app/pricing/page.tsx", map) == {:page, "/pricing"}
+
+      # one entry is one group of pages, a shared file next to it does not make it site-wide
+      assert %{scope: :pages, pages: [_, _, _]} =
+               Classifier.scope(["scripts/baby.ts", "scripts/seo.ts"], map)
+
+      assert %{scope: :none} = Classifier.scope(["scripts/baby.ts"], %{"scripts/**" => []})
+    end
+
+    test "only valid page maps are accepted" do
+      assert {:ok, %{}} = Classifier.page_map("{}")
+
+      for bad <- ["", "[]", ~s({"a": "x"}), ~s({"a": [1]}), ~s({"a": ["no-slash"]})],
+          do: assert(Classifier.page_map(bad) == :error)
     end
 
     test "many pages are a change of the whole site" do

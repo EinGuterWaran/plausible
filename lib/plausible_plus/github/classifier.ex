@@ -8,6 +8,9 @@ defmodule PlausiblePlus.Github.Classifier do
   Pages come from the file names. Known are the routes of Next.js (app and pages router),
   SvelteKit, Astro and Nuxt, and content files such as `content/blog/my-post.md`, which match
   every page that ends in `/my-post`. Dynamic route segments become wildcards as in goals.
+
+  Other projects, e.g. with own scripts that generate the pages, can put a
+  `plausible-pages.json` into the root of the repository, see `target/2`. It wins over the rules.
   """
 
   @quiet_types ~w(chore ci test tests docs doc style build refactor wip)
@@ -27,6 +30,8 @@ defmodule PlausiblePlus.Github.Classifier do
   @test_file ~r/\.(test|spec|stories)\.[a-z]+\z/
 
   @page_extensions ~r/\.(astro|vue|svelte|tsx?|jsx?|mdx?|html)\z/
+  # "scripts/baby.ts": ["/baby/**"]
+  @max_map_entries 200
   # more pages than this is a change of the whole site
   @max_pages 6
 
@@ -36,7 +41,7 @@ defmodule PlausiblePlus.Github.Classifier do
   """
   def classify(commit) do
     {type, title} = title(commit.message)
-    %{scope: scope, pages: pages} = scope(commit.files)
+    %{scope: scope, pages: pages} = scope(commit.files, commit[:page_map])
 
     quiet? =
       commit.merge or commit.bot or type in @quiet_types or title =~ @quiet_words or
@@ -70,24 +75,71 @@ defmodule PlausiblePlus.Github.Classifier do
   end
 
   # files not read yet: assume the whole site
-  def scope(nil), do: %{scope: :site, pages: []}
-  def scope([]), do: %{scope: :none, pages: []}
+  def scope(files, page_map \\ nil)
+  def scope(nil, _), do: %{scope: :site, pages: []}
+  def scope([], _), do: %{scope: :none, pages: []}
 
-  def scope(files) do
-    targets = Enum.map(files, &target/1)
-    pages = targets |> Enum.flat_map(&page/1) |> Enum.uniq() |> Enum.sort()
+  def scope(files, page_map) do
+    targets = Enum.map(files, &target(&1, page_map))
+    # files of one entry in the page map belong together, however many pages it lists
+    groups = targets |> Enum.map(&pages/1) |> Enum.reject(&(&1 == [])) |> Enum.uniq()
+    pages = groups |> List.flatten() |> Enum.uniq() |> Enum.sort()
 
     cond do
       Enum.all?(targets, &(&1 == :none)) -> %{scope: :none, pages: []}
       pages == [] or length(pages) > @max_pages -> %{scope: :site, pages: []}
       # a shared component next to one or two pages: most likely made for those pages
-      Enum.any?(targets, &(&1 == :site)) and length(pages) > 2 -> %{scope: :site, pages: []}
+      Enum.any?(targets, &(&1 == :site)) and length(groups) > 2 -> %{scope: :site, pages: []}
       true -> %{scope: :pages, pages: pages}
     end
   end
 
-  defp page({:page, path}), do: [path]
-  defp page(_), do: []
+  defp pages({:page, path}), do: [path]
+  defp pages({:pages, paths}), do: paths
+  defp pages(_), do: []
+
+  @doc """
+  Checks the content of a `plausible-pages.json`: `{:ok, map}` or `:error`.
+
+  Keys are file names with `*` and `**`. Values are a list of pages (wildcards as in goals),
+  `"site"` for the whole site, or `[]` for files that visitors never notice.
+  """
+  def page_map(json) do
+    with {:ok, %{} = map} when map_size(map) <= @max_map_entries <- Jason.decode(json),
+         true <- Enum.all?(map, fn {_, value} -> valid_pages?(value) end) do
+      {:ok, map}
+    else
+      _ -> :error
+    end
+  end
+
+  defp valid_pages?("site"), do: true
+
+  defp valid_pages?(pages) when is_list(pages),
+    do: length(pages) <= @max_pages and Enum.all?(pages, &(is_binary(&1) and &1 =~ ~r/\A[\/*]/))
+
+  defp valid_pages?(_), do: false
+
+  @doc "Like `target/1`, but an entry of the page map wins. The longest matching one counts."
+  def target(file, page_map) do
+    (page_map || %{})
+    |> Enum.filter(fn {pattern, _} -> file == pattern or file =~ file_regex(pattern) end)
+    |> Enum.max_by(fn {pattern, _} -> {pattern == file, String.length(pattern)} end, fn -> nil end)
+    |> case do
+      nil -> target(file)
+      {_, "site"} -> :site
+      {_, []} -> :none
+      {_, pages} -> {:pages, pages}
+    end
+  end
+
+  defp file_regex(pattern) do
+    pattern
+    |> Regex.escape()
+    |> String.replace("\\*\\*", ".*")
+    |> String.replace("\\*", "[^/]*")
+    |> then(&Regex.compile!("\\A#{&1}\\z"))
+  end
 
   @doc "What one file affects: `:none`, `:site` or `{:page, path}`."
   def target(file) do
