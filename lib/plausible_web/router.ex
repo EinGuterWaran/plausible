@@ -435,6 +435,13 @@ defmodule PlausibleWeb.Router do
       get "/mcp", McpController, :stream
       get "/mcp/:token", McpController, :stream
     end
+
+    # Plausible Plus: where did the person who just signed up come from?
+    scope "/api/plus", PlausibleWeb.Plus do
+      pipe_through :public_api
+
+      post "/signup-source", SignupSourceController, :show
+    end
   end
 
   scope "/api", PlausibleWeb do

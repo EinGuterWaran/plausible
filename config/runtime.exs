@@ -62,6 +62,11 @@ http_port =
 
 https_port = get_int_from_path_or_env(config_dir, "HTTPS_PORT")
 
+# Plausible Plus: shared with the projects that ask for the source of a signup
+config :plausible,
+       :plus_signup_webhook_url,
+       get_var_from_path_or_env(config_dir, "SLACK_SIGNUP_WEBHOOK_URL")
+
 base_url = get_var_from_path_or_env(config_dir, "BASE_URL")
 
 if !base_url do

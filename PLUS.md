@@ -30,6 +30,7 @@ This is Plausible Community Edition with a few extra features. Branch `plus` = l
 | **Globe** | Globe icon next to the current visitors (or press G), also in "All sites": who is online now, live events, day and night, and a replay of the last 24 hours. Click a visitor to open the journey. Drawn in the browser with the map Plausible already ships, no map provider. City coordinates: `priv/plausible_plus/` (GeoNames, CC BY 4.0). Same access as the visitor log |
 | **What you shipped (GitHub)** | Connect repositories in Site settings → Integrations. Commits appear as dots on the time axis of the graph and as a list with their effect, see below |
 | **Hide obvious bots** | On for every site by default, new ones included. Robot icon in the graph toolbar and on the sites page: how many visitors of the period look like bots, and a switch that hides them from all numbers of the site (dashboard, API, MCP, sites page, alerts, funnels, globe), also for the past. A visit counts as an obvious bot when it has no source, consists of exactly one pageview and never sent anything afterwards, not even engagement (`PlausiblePlus.Bots`). Filtered when reading, nothing is deleted. Saved per site. The switch on the sites page changes all sites of the team, or those of the selected label (owners and admins). Imported data cannot be filtered. Current visitors and realtime are not filtered, a visit is judged after 30 minutes |
+| **Source of a signup** | `POST /api/plus/signup-source` tells your own servers where someone who just signed up came from, see below |
 | **Claude (MCP)** | `/api/plus/mcp` lets Claude read and analyse your stats |
 
 ### What you shipped
@@ -94,6 +95,24 @@ Authenticate with any Plausible API key (`Authorization: Bearer <key>`). Reads n
 | PUT | `/api/v1/sites/shared-links` `{"site_id", "name"}` |
 | GET / PUT | `/api/v1/sites/custom-props` `{"site_id", "property"}` |
 | DELETE | `/api/v1/sites/custom-props/:property?site_id=` |
+
+### Source of a signup
+
+For signup notifications (e.g. in Slack) that should say where the person came from. The server of the project asks right after the signup, with the address and browser of the signup request:
+
+```
+POST /api/plus/signup-source
+Authorization: Bearer <sha256 (hex) of SLACK_SIGNUP_WEBHOOK_URL>
+{"site": "example.com", "ip": "203.0.113.7", "user_agent": "Mozilla/5.0 ..."}
+
+{"found": true, "match": "exact", "source": "Google", "campaign": null, "entry_page": "/blog"}
+```
+
+- **Setup:** set `SLACK_SIGNUP_WEBHOOK_URL` for Plausible to the same value as in the projects. Without it the endpoint is off (404). Only the hash is sent, never the URL itself.
+- **exact:** Plausible's own daily visitor id, the first visit with a source today or yesterday counts. `source: null` means direct.
+- **likely:** only for IPv6 addresses, when this Plausible itself is reachable over IPv4 only and the ids therefore differ: the one visitor of the last 30 minutes with the same browser, system, device and country. With two or more candidates there is no answer.
+- **Not found:** ad blocker, or the visit was more than a day or two ago.
+- Address and browser are only used for the lookup and not stored. The projects should mention the link between signup and visit in their privacy policy.
 
 ### Claude (MCP)
 

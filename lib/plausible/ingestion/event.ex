@@ -538,6 +538,22 @@ defmodule Plausible.Ingestion.Event do
     end
   end
 
+  # Plausible Plus: who a request would be counted as, without counting it (PlausiblePlus.SignupSource)
+  @doc false
+  def plus_identify(%Request{} = request, domain) do
+    salts = Plausible.Session.Salts.fetch()
+
+    device =
+      put_user_agent(%__MODULE__{domain: domain, request: request}, []).clickhouse_session_attrs
+
+    user_ids =
+      [salts.current, salts.previous]
+      |> Enum.map(&generate_user_id(request, domain, request.hostname, &1))
+      |> Enum.reject(&is_nil/1)
+
+    %{user_ids: user_ids, device: device}
+  end
+
   defp generate_user_id(request, domain, hostname, salt) do
     cond do
       is_nil(salt) ->
